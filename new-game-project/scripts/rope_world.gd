@@ -93,13 +93,7 @@ func grab(pin: Pin) -> void:
 	for k in lift_count:
 		var idx: int = k if from_start else last - k
 		rope.heights[idx] = Rope.LIFT_HEIGHT
-	# The lifted part goes over everything it currently crosses.
-	for c in crossings:
-		if c.rope_a != rope and c.rope_b != rope:
-			continue
-		if rope.is_segment_lifted(c.segment_of(rope)):
-			c.top = rope
-	_raise_draw_order(rope)
+	# Existing crossings keep their over/under order and the rope keeps its draw order.
 
 
 func release() -> void:
@@ -119,11 +113,6 @@ func release() -> void:
 
 func _lift_point_count(rope: Rope) -> int:
 	return maxi(2, int(round(rope.point_count() * LIFT_FRACTION)))
-
-
-func _raise_draw_order(rope: Rope) -> void:
-	_top_counter += 1.0
-	rope.base_height = _top_counter
 
 
 # --- Step ------------------------------------------------------------------

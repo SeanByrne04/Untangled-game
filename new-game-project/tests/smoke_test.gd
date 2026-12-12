@@ -89,12 +89,14 @@ func _run() -> void:
 
 	print("Lift rule")
 	var blue_top: Pin = _pin_near(Vector2(290, 330))
+	var heights_before: Array[float] = [red.base_height, blue.base_height]
 	world.grab(blue_top)
 	var upper: Crossing = null
 	for c in world.crossings:
 		if c.point.y < 600.0:
 			upper = c
-	_check(upper != null and upper.top == blue, "grabbing blue's end lifts it over red at the upper crossing")
+	_check(upper != null and upper.top == red, "grabbing blue's end does not flip the upper crossing (red stays on top)")
+	_check(red.base_height == heights_before[0] and blue.base_height == heights_before[1], "grabbing does not change rope draw order")
 	world.release()
 	_steps(30)
 
