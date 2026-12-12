@@ -56,8 +56,7 @@ var _pending_pin: Pin
 var _pending_start: Vector2 = Vector2.ZERO
 var _active_touches: Dictionary = {}
 var _timer_label: Label
-var _stars: StarRow
-var _win_label: Label
+var _complete: LevelCompletePanel
 
 
 func _ready() -> void:
@@ -154,6 +153,19 @@ static func fit_path(path: PackedVector2Array, length: float) -> PackedVector2Ar
 
 # --- Level files -----------------------------------------------------------
 
+## Level-complete screen: Replay restarts this level (Reset).
+func replay() -> void:
+	build_level()
+
+
+## Level-complete screen: Next goes to the next level file, or back to level 1 after the last.
+func next_level() -> void:
+	var next: int = level_index + 1 if data != null else level_index
+	if next >= level_count():
+		next = 0
+	load_level(next)
+
+
 ## Level files in play order (file-name order).
 static func level_paths() -> PackedStringArray:
 	var paths: PackedStringArray = PackedStringArray()
@@ -193,7 +205,6 @@ func load_level(index: int) -> bool:
 
 ## Lays out a parsed level: slots, ropes, starting crossings and star times.
 func apply_level_data(level_data: LevelData) -> void:
-	data = level_data
 	var top: Array[Color] = []
 	var bottom: Array[Color] = []
 	for name in level_data.top_slots:
@@ -213,6 +224,7 @@ func apply_level_data(level_data: LevelData) -> void:
 			"height": 1.0,
 		})
 	build_from_specs(specs, level_data.crossings)
+	data = level_data
 	star_times = level_data.star_times.duplicate()
 	_level_label.text = "Level %d" % (level_index + 1)
 
@@ -262,6 +274,7 @@ func build_level() -> void:
 func build_from_specs(specs: Array[Dictionary], crossing_tops: Array[Dictionary] = []) -> void:
 	_specs = specs
 	_crossing_tops = crossing_tops
+	data = null
 	world.clear()
 	for slot in slots:
 		slot.occupant = null
@@ -451,21 +464,10 @@ func _build_hud() -> void:
 	_level_label.add_theme_color_override("font_color", Color("#555555"))
 	layer.add_child(_level_label)
 
-	_win_label = Label.new()
-	_win_label.position = Vector2(0, 580)
-	_win_label.size = Vector2(VIEW_SIZE.x, 80)
-	_win_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_win_label.add_theme_font_size_override("font_size", 52)
-	_win_label.add_theme_color_override("font_color", Color("#222222"))
-	_win_label.add_theme_color_override("font_outline_color", Color.WHITE)
-	_win_label.add_theme_constant_override("outline_size", 12)
-	layer.add_child(_win_label)
-
-	_stars = StarRow.new()
-	_stars.position = Vector2(0, 670)
-	_stars.size = Vector2(VIEW_SIZE.x, 90)
-	_stars.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(_stars)
+	_complete = LevelCompletePanel.new()
+	layer.add_child(_complete)
+	_complete.replay_pressed.connect(replay)
+	_complete.next_pressed.connect(next_level)
 
 
 func _update_timer_label() -> void:
@@ -474,7 +476,8 @@ func _update_timer_label() -> void:
 
 func _update_hud() -> void:
 	_update_timer_label()
-	_win_label.text = "Solved in %s!" % format_time(elapsed) if won else ""
-	_win_label.visible = won
-	_stars.earned = stars_for(elapsed, star_times) if won else 0
-	_stars.visible = won
+	if won:
+		var last: bool = level_index >= level_count() - 1
+		_complete.open(level_index + 1, elapsed, stars_for(elapsed, star_times), "Level 1" if last else "Next")
+	else:
+		_complete.close()

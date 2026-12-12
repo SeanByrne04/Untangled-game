@@ -374,8 +374,19 @@ func _test_win() -> void:
 	var times: Array[float] = [60.0, 120.0]
 	_check(Level.stars_for(30.0, times) == 3 and Level.stars_for(75.0, times) == 2 and Level.stars_for(600.0, times) == 1,
 		"stars from time: 3 fast, 2 medium, at least 1 always")
-	level.build_level()
-	_check(level.elapsed == 0.0 and not level.timer_started and world.crossings.size() == 1, "Reset restores this layout and zeroes the timer")
+	_check(level._complete.visible, "the level-complete screen shows")
+	level.replay()
+	_check(not level._complete.visible and level.elapsed == 0.0 and not level.timer_started and world.crossings.size() == 1,
+		"Replay restores this layout, zeroes the timer and hides the screen")
+	level.load_level(0)
+	level.won = true
+	level._update_hud()
+	level.next_level()
+	var expect: int = 1 if Level.level_count() > 1 else 0
+	_check(level.level_index == expect and not level.won and not level._complete.visible, "Next loads the next level (%d)" % level.level_index)
+	level.load_level(Level.level_count() - 1)
+	level.next_level()
+	_check(level.level_index == 0, "Next after the last level goes back to level 1")
 
 
 func _test_level_one_solvable() -> void:
