@@ -1,0 +1,74 @@
+# Rope Untangle - Roadmap
+
+Rules for working through this file are in CLAUDE.md ("Workflow"). In short: go in order, tick + commit after every task, stop at every GATE.
+
+---
+
+## Phase 1 - Rope feel (fix the prototype)
+- [ ] 1.1 Remove "bring to top" behaviour: grabbing/tapping never flips existing crossings or raises a rope's draw order (see rope-physics skill, "Crossings").
+- [ ] 1.2 Drag threshold: taps do nothing and don't count as moves.
+- [ ] 1.3 Only the held pin is lifted; new crossings made by dragging put the dragged rope on top; crossings disappear only by sliding off a rope end.
+- [ ] 1.4 Smoothness pass (rope-physics skill, "Smoothness"): more points, stronger solver, bending constraint, smoothed pin movement, jitter-free collision, sleep when settled.
+- [ ] 1.5 Smooth rendering: Catmull-Rom/Curve2D rope drawing with round joints/caps, crossings still drawn correctly.
+- [ ] 1.6 Performance check: 6 ropes at 60 fps (log frame time in debug overlay).
+- **GATE 1** - Sean playtests: ropes look smooth, no jitter, tapping changes nothing, a rope trapped underneath must be pulled out from under.
+
+## Phase 2 - Levels and win flow
+- [ ] 2.1 Level file format (JSON in `new-game-project/levels/`): ropes (colour, length, start path, pin types), slots, initial crossings (over/under), par moves, seed, `hand_edited` flag.
+- [ ] 2.2 Level loader; current prototype becomes `level_001`.
+- [ ] 2.3 Move counter (pin drops), Reset button, win check only when settled.
+- [ ] 2.4 Level-complete screen: 1-3 stars vs par, Next / Replay.
+- [ ] 2.5 Five hand-made test levels with rising difficulty (2-4 ropes).
+- **GATE 2** - Sean plays levels 1-5.
+
+## Phase 3 - Pin types
+- [ ] 3.1 Base `Pin` class with hooks (pin-types skill).
+- [ ] 3.2 Weight pin + its milestone test level.
+- [ ] 3.3 Balloon pin + milestone test level.
+- [ ] 3.4 Sticky pin + milestone test level.
+- [ ] 3.5 Elastic rope + milestone test level.
+- [ ] 3.6 [BLOCKED: Sean] Pin types #5 and #6 - Sean picks them, then spec them in pin-types skill.
+- **GATE 3** - Sean tries each new pin's milestone level.
+
+## Phase 4 - Level generator and 100 levels
+- [ ] 4.1 Headless generator (level-generator skill): scramble from solved state, sanity-check, reject trivial levels.
+- [ ] 4.2 Par moves calculated per level.
+- [ ] 4.3 Difficulty curve: milestone every 15 levels (15, 30, 45, 60, 75, 90), 2-3 easy levels after each, breather every ~10.
+- [ ] 4.4 Generate levels 1-100 (levels using pins #5/#6 stay as placeholders until 3.6 is done).
+- [ ] 4.5 Debug-only level select to jump to any level.
+- **GATE 4** - Sean plays a sample (e.g. 1, 10, 15, 16, 30, 50, 75, 100) and gives difficulty feedback.
+
+## Phase 5 - Game shell
+- [ ] 5.1 Home screen: scrollable winding level path, world colour themes, milestone markers.
+- [ ] 5.2 Save/load progress (unlocked levels, stars, settings) locally.
+- [ ] 5.3 Settings: music, sound, haptics toggles; placeholders for privacy options + restore purchase.
+- [ ] 5.4 Audio: SFX (grab, drop, slot snap, win) + calm music loop (placeholder assets OK, list them for Sean).
+- [ ] 5.5 Haptics on slot snap and win (respects toggle).
+- [ ] 5.6 Pause menu with optional "How to play" (never opens by itself).
+- [ ] 5.7 Flat minimal default style polish (colours, fonts, spacing), portrait layouts on several aspect ratios.
+- **GATE 5** - Sean plays a full session from the home screen on his phone.
+
+## Phase 6 - Cosmetics
+- [ ] 6.1 Cosmetics system: rope styles, pin skins, board themes, win effects; equip screen.
+- [ ] 6.2 Board themes: paper/craft, neon, soft pastel.
+- [ ] 6.3 Unlocks: some free at milestones, some via rewarded ad (use FakeAdProvider for now).
+- **GATE 6** - Sean checks the skins and unlock flow.
+
+## Phase 7 - Ads, consent and Remove Ads
+- [ ] 7.1 `AdManager` + `Store` autoloads and FakeAdProvider (ads-admob-godot skill).
+- [ ] 7.2 Pacing config: after a win, every 2-3 wins, min 150 s apart, never on milestone levels (player-promises).
+- [ ] 7.3 Install AdMob plugin + Android build template; test ad IDs only.
+- [ ] 7.4 UMP consent on first launch + "Privacy options" in settings.
+- [ ] 7.5 Remove Ads EUR 1.99 via Google Play Billing, with restore.
+- [ ] 7.6 Banner layout: play area never overlapped.
+- [ ] 7.7 No rate prompt before level 15.
+- **GATE 7** - Sean tests on a real Android phone (test ads, consent, purchase in test mode).
+
+## Phase 8 - Release prep
+- [ ] 8.1 Android export preset (AAB), version code/name.
+- [ ] 8.2 [BLOCKED: Sean] Upload keystore created and stored outside the repo.
+- [ ] 8.3 App icon, feature graphic and screenshot drafts.
+- [ ] 8.4 Privacy policy page draft (for GitHub Pages).
+- [ ] 8.5 Store listing text draft + data safety notes (play-store-release skill).
+- [ ] 8.6 [BLOCKED: Sean] Game name chosen.
+- **GATE 8** - Sean uploads to internal testing, then starts the 12-tester / 14-day closed test.

@@ -1,0 +1,21 @@
+# Godot
+new-game-project/.godot/
+new-game-project/android/
+*.import.tmp
+export_credentials.cfg
+
+# Builds
+build/
+*.apk
+*.aab
+
+# Secrets
+*.keystore
+*.jks
+.env
+*.local.cfg
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
