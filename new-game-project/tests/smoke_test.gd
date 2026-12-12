@@ -38,6 +38,8 @@ func _run() -> void:
 	_test_no_sideways_escape()
 	_test_win()
 	_test_level_one_solvable()
+	_test_pins_block_ropes()
+	_test_fast_drags_no_passthrough()
 	_test_smooth()
 	_test_slot_touch_locks()
 	_test_self_solid()
@@ -131,10 +133,9 @@ func _test_default_level() -> void:
 	_check(_max_stretch() < 1.03, "ropes keep length while idle (max stretch %.3f)" % _max_stretch())
 	_check(world.is_settled(), "board settles (max v %.3f)" % world.max_point_speed())
 	_check(not level.is_solved(), "not solved at start")
-	var want: float = Level.SLOT_XS[0] - Level.SLOT_XS[2]
-	want = absf(want) * Level.ROPE_SLACK
+	var want: float = Vector2(Level.SLOT_XS[0] - Level.SLOT_XS[1], Level.BOTTOM_SLOT_Y - Level.TOP_SLOT_Y).length() * Level.ROPE_SLACK
 	_check(absf(red.rest_length - want) < 12.0 and absf(blue.rest_length - want) < 12.0,
-		"ropes just reach between their target slots (red %.0f, blue %.0f, want ~%.0f)" % [red.rest_length, blue.rest_length, want])
+		"ropes just reach from a top slot to a bottom slot (red %.0f, blue %.0f, want ~%.0f)" % [red.rest_length, blue.rest_length, want])
 
 	var tops_before: String = _crossing_top_names()
 	var heights_before: Array[float] = [red.base_height, blue.base_height]
@@ -280,7 +281,7 @@ func _test_win() -> void:
 
 
 func _test_level_one_solvable() -> void:
-	print("Level 1 is solvable with its short ropes")
+	print("Level 1 is solvable")
 	level.build_from_specs(Level.default_specs())
 	level.set_physics_process(false)
 	var world: RopeWorld = level.world
@@ -290,30 +291,78 @@ func _test_level_one_solvable() -> void:
 	var red_a: Pin = red.pin_start
 	var red_b: Pin = red.pin_end
 	# Red's lower end is under blue: pull it out to the right, under blue.
-	_drag(red_b, [red_b.position + Vector2(170, 0)] as Array[Vector2])
+	_drag(red_b, [red_b.position + Vector2(290, 0)] as Array[Vector2])
 	_check(world.crossings.size() == 1, "red's lower end pulled out from under blue (%d left)" % world.crossings.size())
 	# Red's upper end is on top: slide it off blue to the right.
-	_drag(red_a, [red_a.position + Vector2(170, 0)] as Array[Vector2])
+	_drag(red_a, [red_a.position + Vector2(290, 0)] as Array[Vector2])
 	_steps(60)
 	_check(world.crossings.is_empty(), "red's upper end slides off blue (%d left)" % world.crossings.size())
 	var y0: float = Level.TOP_SLOT_Y
 	var y1: float = Level.BOTTOM_SLOT_Y
-	_drag(red_a, [Vector2(470, 420)] as Array[Vector2])
-	_drag(red_b, [Vector2(Level.SLOT_XS[2], y0 + 120)] as Array[Vector2])
-	_drag(red_a, [Vector2(Level.SLOT_XS[2] + 40, 300), Vector2(Level.SLOT_XS[0], y0)] as Array[Vector2])
-	_drag(red_b, [Vector2(Level.SLOT_XS[2], y0)] as Array[Vector2])
-	var blue_a: Pin = blue.pin_start
-	var blue_b: Pin = blue.pin_end
-	_drag(blue_a, [Vector2(230, 700), Vector2(250, 900)] as Array[Vector2])
-	_drag(blue_b, [Vector2(Level.SLOT_XS[2], y1)] as Array[Vector2])
-	_drag(blue_a, [Vector2(Level.SLOT_XS[0], y1)] as Array[Vector2])
+	_drag(red_a, [Vector2(Level.SLOT_XS[2], y0)] as Array[Vector2])
+	_drag(red_b, [Vector2(Level.SLOT_XS[3], y1)] as Array[Vector2])
+	_drag(blue.pin_start, [Vector2(Level.SLOT_XS[1], y0)] as Array[Vector2])
+	_drag(blue.pin_end, [Vector2(Level.SLOT_XS[0], y1)] as Array[Vector2])
 	_steps(240)
 	var in_slots: int = 0
 	for pin in world.pins:
 		if pin.is_in_matching_slot():
 			in_slots += 1
 	_check(in_slots == 4, "all four pins reach matching slots (got %d)" % in_slots)
-	_check(level.is_solved(), "level 1 solved (crossings %d)" % world.crossings.size())
+	_check(level.is_solved(), "level 1 solved in %d moves (crossings %d)" % [level.moves, world.crossings.size()])
+
+
+func _test_pins_block_ropes() -> void:
+	print("Ropes can't pass over a resting pin")
+	_load([
+		{"color": RED, "path": PackedVector2Array([Vector2(150, 560), Vector2(570, 560)]), "height": 1.0},
+		{"color": BLUE, "path": PackedVector2Array([Vector2(360, 300), Vector2(360, 470)]), "height": 2.0},
+	])
+	var world: RopeWorld = level.world
+	var blue_pin: Pin = world.ropes[1].pin_end
+	# Swing red's left end up past blue's lower pin: red's body sweeps into the pin.
+	_drag(_pin_near(Vector2(150, 560)), [Vector2(150, 250)] as Array[Vector2])
+	var closest: float = INF
+	var red: Rope = world.ropes[0]
+	for i in red.segment_count():
+		closest = minf(closest, Geometry2D.get_closest_point_to_segment(blue_pin.position, red.points[i], red.points[i + 1]).distance_to(blue_pin.position))
+	_check(closest >= Pin.RADIUS + red.thickness * 0.5 - 1.5, "red is held off blue's pin (closest %.1f px)" % closest)
+	_check(world.crossings.is_empty(), "red caught on the pin, not over it (crossings %d)" % world.crossings.size())
+
+
+func _test_fast_drags_no_passthrough() -> void:
+	print("Fast drags never push a rope through another")
+	level.build_from_specs(Level.default_specs())
+	level.set_physics_process(false)
+	var world: RopeWorld = level.world
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 7
+	for m in 15:
+		var pin: Pin = world.pins[rng.randi() % world.pins.size()]
+		world.grab(pin)
+		pin.on_drag(Vector2(rng.randf_range(60, 660), rng.randf_range(150, 1100)))
+		_steps(20)
+		pin.on_drag(Vector2(rng.randf_range(60, 660), rng.randf_range(150, 1100)))
+		_steps(10)
+		world.release()
+		_steps(10)
+	_steps(120)
+	var bad: int = 0
+	var ra: Rope = world.ropes[0]
+	var rb: Rope = world.ropes[1]
+	for i in ra.segment_count():
+		for j in rb.segment_count():
+			if Geometry2D.segment_intersects_segment(ra.points[i], ra.points[i + 1], rb.points[j], rb.points[j + 1]) == null:
+				continue
+			var known: bool = false
+			for c in world.crossings:
+				if absi(c.seg_a - i) <= 8 and absi(c.seg_b - j) <= 8:
+					known = true
+			if not known:
+				bad += 1
+	_check(bad == 0, "every overlap at rest is a real crossing (%d unexplained)" % bad)
+	_check(world.under_passes.is_empty(), "nothing left half-threaded at rest")
+	_check(world.is_settled(), "board settles")
 
 
 func _max_bend_degrees() -> float:

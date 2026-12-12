@@ -14,8 +14,11 @@ const SLOT_XS: Array[float] = [135.0, 285.0, 435.0, 585.0]
 ## Target rope segment length (px). Short segments keep ropes smooth (rope-physics skill).
 const SEGMENT_LENGTH: float = 10.0
 const ROPE_THICKNESS: float = 20.0
-## Rope length = distance between its two target slots times this (a little slack).
-const ROPE_SLACK: float = 1.13
+## A rope is just long enough to reach from a top slot to a bottom slot of its colour
+## (the shortest such pair), times this for a little slack.
+const ROPE_SLACK: float = 1.05
+const TOP_COLORS: Array[Color] = [RED, BLUE, RED, BLUE]
+const BOTTOM_COLORS: Array[Color] = [BLUE, RED, BLUE, RED]
 ## A touch only grabs a pin after the finger travels this far (px). Taps do nothing.
 const DRAG_THRESHOLD: float = 10.0
 
@@ -63,11 +66,9 @@ func _draw() -> void:
 
 
 func _build_slots() -> void:
-	var top_colors: Array[Color] = [RED, BLUE, RED, BLUE]
-	var bottom_colors: Array[Color] = [BLUE, RED, BLUE, RED]
 	for k in SLOT_XS.size():
-		_add_slot(Vector2(SLOT_XS[k], TOP_SLOT_Y), top_colors[k], true)
-		_add_slot(Vector2(SLOT_XS[k], BOTTOM_SLOT_Y), bottom_colors[k], false)
+		_add_slot(Vector2(SLOT_XS[k], TOP_SLOT_Y), TOP_COLORS[k], true)
+		_add_slot(Vector2(SLOT_XS[k], BOTTOM_SLOT_Y), BOTTOM_COLORS[k], false)
 
 
 func _add_slot(pos: Vector2, color: Color, is_top: bool) -> void:
@@ -79,26 +80,37 @@ func _add_slot(pos: Vector2, color: Color, is_top: bool) -> void:
 	slots.append(slot)
 
 
-## The starting tangle. Red is a small U open to the left; blue zig-zags down through it,
-## so they cross twice: red on top at the upper crossing, blue on top at the lower one.
-## Each rope is just long enough to reach between its two target slots (red: the top-row
-## red slots, blue: the bottom-row blue slots).
+## The starting tangle. Red is a U; blue zig-zags through it, so they cross twice:
+## red on top at the upper crossing, blue on top at the lower one. Each rope is scaled to
+## top_to_bottom_length() of its colour.
 static func default_specs() -> Array[Dictionary]:
 	return [
 		{
 			"color": RED,
-			"path": PackedVector2Array([Vector2(250, 560), Vector2(410, 560), Vector2(410, 700), Vector2(250, 700)]),
-			"targets": PackedVector2Array([Vector2(SLOT_XS[0], TOP_SLOT_Y), Vector2(SLOT_XS[2], TOP_SLOT_Y)]),
+			"path": PackedVector2Array([Vector2(170, 470), Vector2(560, 470), Vector2(560, 800), Vector2(170, 800)]),
+			"length": top_to_bottom_length(RED),
 			# First half sits above blue, second half below.
 			"height": 2.0, "height_from": 0.5, "height_after": 0.0,
 		},
 		{
 			"color": BLUE,
-			"path": PackedVector2Array([Vector2(300, 470), Vector2(340, 630), Vector2(300, 790)]),
-			"targets": PackedVector2Array([Vector2(SLOT_XS[0], BOTTOM_SLOT_Y), Vector2(SLOT_XS[2], BOTTOM_SLOT_Y)]),
+			"path": PackedVector2Array([Vector2(290, 330), Vector2(450, 590), Vector2(280, 720), Vector2(450, 910), Vector2(330, 990)]),
+			"length": top_to_bottom_length(BLUE),
 			"height": 1.0,
 		},
 	]
+
+
+## Shortest distance from a top slot to a bottom slot of `color`, times ROPE_SLACK.
+static func top_to_bottom_length(color: Color) -> float:
+	var best: float = INF
+	for i in SLOT_XS.size():
+		if TOP_COLORS[i] != color:
+			continue
+		for j in SLOT_XS.size():
+			if BOTTOM_COLORS[j] == color:
+				best = minf(best, Vector2(SLOT_XS[i], TOP_SLOT_Y).distance_to(Vector2(SLOT_XS[j], BOTTOM_SLOT_Y)))
+	return best * ROPE_SLACK
 
 
 ## `path` scaled about its centre so its length is `length`.
@@ -152,9 +164,8 @@ func build_level() -> void:
 	build_from_specs(_specs)
 
 
-## Lays out ropes from specs: {color, path, targets?, height?, height_from?, height_after?}.
-## Rope length = path length, or with `targets` (two slot positions) the distance between
-## them times ROPE_SLACK, the path being scaled to fit. Heights only decide the starting over/under at each
+## Lays out ropes from specs: {color, path, length?, height?, height_from?, height_after?}.
+## Rope length = path length, or `length` with the path scaled to fit. Heights only decide the starting over/under at each
 ## crossing; after that the crossing list is the truth.
 func build_from_specs(specs: Array[Dictionary]) -> void:
 	_specs = specs
@@ -168,9 +179,8 @@ func build_from_specs(specs: Array[Dictionary]) -> void:
 	for k in specs.size():
 		var spec: Dictionary = specs[k]
 		var path: PackedVector2Array = spec["path"]
-		if spec.has("targets"):
-			var targets: PackedVector2Array = spec["targets"]
-			path = fit_path(path, targets[0].distance_to(targets[1]) * ROPE_SLACK)
+		if spec.has("length"):
+			path = fit_path(path, spec["length"])
 		var rope: Rope = Rope.along_path(spec["color"], path, SEGMENT_LENGTH, ROPE_THICKNESS)
 		var h: float = spec.get("height", 1.0)
 		var split: float = spec.get("height_from", 2.0)

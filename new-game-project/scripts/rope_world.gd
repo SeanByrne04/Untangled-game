@@ -12,8 +12,9 @@ extends Node2D
 
 const SUBSTEPS: int = 3
 const ITERATIONS: int = 4
-## Velocity kept per frame (applied per substep as DAMPING^(1/SUBSTEPS)).
-const DAMPING: float = 0.98
+## Velocity kept per frame (applied per substep as DAMPING^(1/SUBSTEPS)). Lower = heavier,
+## slower ropes that don't whip.
+const DAMPING: float = 0.93
 ## Bending: max turn per joint (degrees), so ropes curve instead of folding into kinks.
 const MAX_BEND_DEGREES: float = 25.0
 const BEND_STIFFNESS: float = 0.5
@@ -26,8 +27,12 @@ const LIFT_POINTS: int = 2
 ## The held pin can't pull its rope longer than this (rope pulls taut instead).
 const MAX_STRETCH: float = 1.04
 ## Held pin smoothing: fraction of the way to the finger per substep, and max px per substep.
-const PIN_FOLLOW: float = 0.5
-const MAX_PIN_STEP: float = 9.0
+const PIN_FOLLOW: float = 0.35
+const MAX_PIN_STEP: float = 6.0
+## No rope point moves faster than this (px per substep) from momentum. Two ropes closing
+## on each other can then never jump past one another in one substep (2 x 7 < thickness),
+## so fast moves can't tunnel through.
+const MAX_POINT_STEP: float = 7.0
 ## A crossing may slide this many segments per step (beyond the overlap zone) and stay the same crossing.
 const CROSSING_TRACK_EXTRA: int = 4
 ## How hard a crossing pulls two ropes back together if they start to separate mid-rope.
@@ -75,6 +80,8 @@ var _glide_target: Vector2 = Vector2.ZERO
 var asleep: bool = false
 ## Microseconds the last step() took (debug overlay).
 var last_step_usec: int = 0
+## Debug: times a rope was squeezed into another and pushed back out (see _add_tunnel).
+var passthrough_count: int = 0
 
 # Flat simulation state, all ropes back to back.
 var _pos: PackedVector2Array = PackedVector2Array()
@@ -110,6 +117,18 @@ var _cell_head: PackedInt32Array = PackedInt32Array()
 var _cell_next: PackedInt32Array = PackedInt32Array()
 ## Candidate segment pairs (p, q), rope of p < rope of q. All of them, and the ones that collide.
 var _cand: PackedInt32Array = PackedInt32Array()
+## Overlaps between ropes that no crossing explains (something got squeezed through):
+## segment pairs (p, q) and the side p must go back to (normal pointing from q to p).
+## Solved like collisions until the two are clear again. Never become crossings.
+var _tunnel: PackedInt32Array = PackedInt32Array()
+var _tunnel_n: PackedVector2Array = PackedVector2Array()
+var _tunnel_keys: Dictionary = {}
+## Positions at the start of the frame (which side of each other ropes were on).
+var _frame_pos: PackedVector2Array = PackedVector2Array()
+## While laying out a level every intersection is a real crossing.
+var _detecting: bool = false
+## Pin-vs-segment candidates for this frame: (pin index, segment start point) pairs.
+var _pin_cand: PackedInt32Array = PackedInt32Array()
 var _coll: PackedInt32Array = PackedInt32Array()
 
 # Crossing update buffers (indices are local segment indices of the pair's ropes a, b).
@@ -152,6 +171,8 @@ func clear() -> void:
 	_rope_of.resize(0)
 	_half_extent.resize(0)
 	_seg_len.resize(0)
+	_clear_tunnels()
+	_frame_pos.resize(0)
 	wake()
 
 
@@ -192,9 +213,12 @@ func add_rope(rope: Rope, start_pin: Pin, end_pin: Pin) -> void:
 ## Call once after a level is laid out.
 func detect_initial_crossings() -> void:
 	crossings.clear()
+	_clear_tunnels()
 	_build_candidates()
 	_build_masks()
+	_detecting = true
 	_update_crossings()
+	_detecting = false
 	_sync_ropes()
 	_renderer.refresh()
 
@@ -294,6 +318,7 @@ func step(delta: float) -> void:
 	for pin in pins:
 		pin.physics_step(delta)
 	var damping: float = pow(DAMPING, 1.0 / float(SUBSTEPS))
+	_frame_pos = _pos.duplicate()
 	_build_candidates()
 	_wake_touched_ropes()
 	for _s in SUBSTEPS:
@@ -328,6 +353,7 @@ func step(delta: float) -> void:
 				_end_glide()
 	_build_masks()
 	_update_crossings()
+	_prune_tunnels()
 	_sync_ropes()
 	_update_sleep()
 	last_step_usec = Time.get_ticks_usec() - t0
@@ -350,10 +376,15 @@ func _substep(damping: float) -> void:
 			_solve_tethers()
 		_solve_bending(BEND_STIFFNESS)
 		_solve_collisions()
+		_solve_tunnels()
+		_solve_pin_collisions()
 		_enforce_crossings()
 	for _k in CURVATURE_PASSES:
 		_solve_bending(1.0)
 		_solve_distance(_k % 2 == 1)
+	_solve_pin_collisions()
+	_solve_collisions()
+	_solve_tunnels()
 	_clamp_to_bounds()
 	_apply_crossing_friction()
 
@@ -376,7 +407,7 @@ func _integrate(damping: float) -> void:
 		if _w[p] == 0.0:
 			continue
 		var cur: Vector2 = _pos[p]
-		var vel: Vector2 = (cur - _prev[p]) * damping
+		var vel: Vector2 = ((cur - _prev[p]) * damping).limit_length(MAX_POINT_STEP)
 		if vel.length_squared() < BOARD_FRICTION_SPEED * BOARD_FRICTION_SPEED:
 			vel *= 1.0 - BOARD_FRICTION
 		_prev[p] = cur
@@ -699,6 +730,156 @@ func _build_candidates() -> void:
 								_cand.append(p)
 								_cand.append(q)
 						q = _cell_next[q]
+	_build_pin_candidates(ox, oy, inv_cell)
+
+
+## Pins resting on the board (not held or gliding) are solid: ropes can't pass over them,
+## only a moving pin passes over ropes. Lists the segments near each resting pin, leaving
+## out the end of the pin's own rope.
+func _build_pin_candidates(ox: float, oy: float, inv_cell: float) -> void:
+	_pin_cand.resize(0)
+	for k in pins.size():
+		var pin: Pin = pins[k]
+		if _pin_is_moving(pin):
+			continue
+		var own: Rope = pin.rope
+		var own_end: int = own.first + (0 if own.end_index_of(pin) == 0 else own.segment_count() - 1)
+		var skip: int = ceili((Pin.RADIUS + own.thickness * 0.5 + COLLISION_MARGIN) / own.segment_length) + 1
+		var c: Vector2 = pin.position
+		var cx: int = clampi(floori((c.x - ox) * inv_cell), 0, _grid_w - 1)
+		var cy: int = clampi(floori((c.y - oy) * inv_cell), 0, _grid_h - 1)
+		for gy in range(maxi(cy - 1, 0), mini(cy + 2, _grid_h)):
+			for gx in range(maxi(cx - 1, 0), mini(cx + 2, _grid_w)):
+				var q: int = _cell_head[gy * _grid_w + gx]
+				while q >= 0:
+					if not (_rope_of[q] == _rope_of[own.first] and absi(q - own_end) <= skip):
+						var reach: float = Pin.RADIUS + _half_extent[q] + COLLISION_MARGIN + FRAME_SLACK
+						if c.distance_squared_to(_mid[q]) <= reach * reach:
+							_pin_cand.append(k)
+							_pin_cand.append(q)
+					q = _cell_next[q]
+
+
+func _clear_tunnels() -> void:
+	_tunnel.resize(0)
+	_tunnel_n.resize(0)
+	_tunnel_keys.clear()
+
+
+## Records an unexplained overlap of segments p and q, remembering which side p was on at
+## the start of the frame.
+func _add_tunnel(p: int, q: int) -> void:
+	if p > q:
+		var tmp: int = p
+		p = q
+		q = tmp
+	var key: int = p * 65536 + q
+	if _tunnel_keys.has(key):
+		return
+	passthrough_count += 1
+	var a0: Vector2 = _frame_pos[p] if _frame_pos.size() == _pos.size() else _prev[p]
+	var a1: Vector2 = _frame_pos[p + 1] if _frame_pos.size() == _pos.size() else _prev[p + 1]
+	var b0: Vector2 = _frame_pos[q] if _frame_pos.size() == _pos.size() else _prev[q]
+	var b1: Vector2 = _frame_pos[q + 1] if _frame_pos.size() == _pos.size() else _prev[q + 1]
+	_closest_segment_params(a0, a1, b0, b1)
+	var was: Vector2 = a0.lerp(a1, _cs) - b0.lerp(b1, _ct)
+	if was.length_squared() < 0.01:
+		# Already overlapping at frame start: go back the way p came from.
+		was = ((_frame_pos[p] + _frame_pos[p + 1]) - (_pos[p] + _pos[p + 1])) if _frame_pos.size() == _pos.size() else Vector2.ZERO
+		if was.length_squared() < 0.01:
+			was = (b1 - b0).orthogonal()
+	_tunnel.append(p)
+	_tunnel.append(q)
+	_tunnel_n.append(was.normalized())
+	_tunnel_keys[key] = true
+	_wake_rope(_rope_of[p])
+	_wake_rope(_rope_of[q])
+
+
+## Pushes each squeezed-through pair back to its own side.
+func _solve_tunnels() -> void:
+	for k in _tunnel_n.size():
+		var p: int = _tunnel[k * 2]
+		var q: int = _tunnel[k * 2 + 1]
+		var n: Vector2 = _tunnel_n[k]
+		var a0: Vector2 = _pos[p]
+		var a1: Vector2 = _pos[p + 1]
+		var b0: Vector2 = _pos[q]
+		var b1: Vector2 = _pos[q + 1]
+		_closest_segment_params(a0, a1, b0, b1)
+		var s: float = _cs
+		var t: float = _ct
+		var min_d: float = (_half_extent[p] - _seg_len[p] * 0.5) + (_half_extent[q] - _seg_len[q] * 0.5) + COLLISION_MARGIN
+		# Separation along the side normal, measured between the segments' extremes
+		# so a segment lying across the other is pushed fully clear.
+		var sep: float = minf(minf(a0.dot(n), a1.dot(n)) - maxf(b0.dot(n), b1.dot(n)), (a0.lerp(a1, s) - b0.lerp(b1, t)).dot(n))
+		if sep >= min_d:
+			continue
+		var wa0: float = _w[p] * (1.0 - s)
+		var wa1: float = _w[p + 1] * s
+		var wb0: float = _w[q] * (1.0 - t)
+		var wb1: float = _w[q + 1] * t
+		var denom: float = wa0 * (1.0 - s) + wa1 * s + wb0 * (1.0 - t) + wb1 * t
+		if denom <= 0.0:
+			continue
+		var corr: float = minf(min_d - sep, MAX_POINT_STEP * 2.0) * COLLISION_STIFFNESS / denom
+		_pos[p] = a0 + n * (corr * wa0)
+		_pos[p + 1] = a1 + n * (corr * wa1)
+		_pos[q] = b0 - n * (corr * wb0)
+		_pos[q + 1] = b1 - n * (corr * wb1)
+
+
+## Drops squeezed pairs that are clear of each other again.
+func _prune_tunnels() -> void:
+	var k: int = _tunnel_n.size() - 1
+	while k >= 0:
+		var p: int = _tunnel[k * 2]
+		var q: int = _tunnel[k * 2 + 1]
+		var clear: bool = Geometry2D.segment_intersects_segment(_pos[p], _pos[p + 1], _pos[q], _pos[q + 1]) == null
+		if clear:
+			_closest_segment_params(_pos[p], _pos[p + 1], _pos[q], _pos[q + 1])
+			var min_d: float = (_half_extent[p] - _seg_len[p] * 0.5) + (_half_extent[q] - _seg_len[q] * 0.5)
+			clear = _pos[p].lerp(_pos[p + 1], _cs).distance_to(_pos[q].lerp(_pos[q + 1], _ct)) >= min_d * 0.9
+		if clear:
+			_tunnel_keys.erase(p * 65536 + q)
+			_tunnel.remove_at(k * 2 + 1)
+			_tunnel.remove_at(k * 2)
+			_tunnel_n.remove_at(k)
+		k -= 1
+
+
+## Pushes rope segments out of resting pins (pins don't move). The held pin's lifted end
+## still passes over them.
+func _solve_pin_collisions() -> void:
+	var k: int = 0
+	while k < _pin_cand.size():
+		var c: Vector2 = pins[_pin_cand[k]].position
+		var p: int = _pin_cand[k + 1]
+		k += 2
+		if _height[p] >= Rope.LIFT_HEIGHT or _height[p + 1] >= Rope.LIFT_HEIGHT:
+			continue
+		var a: Vector2 = _pos[p]
+		var b: Vector2 = _pos[p + 1]
+		var ab: Vector2 = b - a
+		var len2: float = ab.length_squared()
+		var t: float = 0.0 if len2 < 0.0001 else clampf((c - a).dot(ab) / len2, 0.0, 1.0)
+		var n: Vector2 = a + ab * t - c
+		var d: float = n.length()
+		var min_d: float = Pin.RADIUS + (_half_extent[p] - _seg_len[p] * 0.5) + COLLISION_MARGIN
+		if d >= min_d:
+			continue
+		if d < 0.0001:
+			n = ab.orthogonal().normalized()
+		else:
+			n /= d
+		var w0: float = _w[p] * (1.0 - t)
+		var w1: float = _w[p + 1] * t
+		var denom: float = w0 * (1.0 - t) + w1 * t
+		if denom <= 0.0:
+			continue
+		var corr: float = (min_d - d) / denom
+		_pos[p] = a + n * (corr * w0)
+		_pos[p + 1] = b + n * (corr * w1)
 
 
 ## Picks this substep's collision pairs out of the frame's candidates: close enough to touch
@@ -712,6 +893,8 @@ func _build_contacts() -> void:
 		var q: int = _cand[k + 1]
 		k += 2
 		if _rope_awake[_rope_of[p]] == 0 and _rope_awake[_rope_of[q]] == 0:
+			continue
+		if not _tunnel_keys.is_empty() and _tunnel_keys.has(p * 65536 + q):
 			continue
 		var contact: float = _half_extent[p] + _half_extent[q] + COLLISION_MARGIN + CONTACT_SLACK
 		if ((_pos[p] + _pos[p + 1]) * 0.5).distance_squared_to((_pos[q] + _pos[q + 1]) * 0.5) > contact * contact:
@@ -969,6 +1152,11 @@ func _update_pair_crossings(a: Rope, b: Rope) -> void:
 			# the slack behind the end slides out under the other rope.
 			_start_under_pass(trapped)
 			continue
+		if not _detecting and not a.is_segment_lifted(i) and not b.is_segment_lifted(j):
+			# Only the held pin's lifted end makes crossings. Any other overlap means a rope
+			# was squeezed into another: push it back out instead.
+			_add_tunnel(a.first + i, b.first + j)
+			continue
 		crossings.append(Crossing.new(a, i, b, j, _decide_top(a, i, b, j), _hit_p[h]))
 	_remove_dead_crossings()
 	_update_under_passes(a, b)
@@ -1111,12 +1299,24 @@ func _update_under_passes(a: Rope, b: Rope) -> void:
 		if not ((u.rope == a and u.over == b) or (u.rope == b and u.over == a)):
 			continue
 		u.over_segments.resize(0)
+		var hits: PackedInt32Array = PackedInt32Array()
 		for h in _hit_i.size():
 			var seg_r: int = _hit_i[h] if u.rope == a else _hit_j[h]
 			var seg_o: int = _hit_j[h] if u.rope == a else _hit_i[h]
 			if seg_r >= u.seg_from and seg_r <= u.seg_to:
 				u.over_segments.append(seg_o)
+				hits.append(h)
 		if u.over_segments.is_empty() and not _under_pass_touching(u):
+			under_passes.erase(u)
+		elif not _pin_is_moving(u.rope.pin_start) and not _pin_is_moving(u.rope.pin_end) \
+				and _rope_speed(u.rope) < SETTLE_SPEED:
+			# Let go part-way through and come to rest: whatever still lies under the other
+			# rope is an ordinary crossing now (that rope on top).
+			for h in hits:
+				var i: int = _hit_i[h]
+				var j: int = _hit_j[h]
+				if not _near_crossing(a, i, b, j, overlap_range(a, b)):
+					crossings.append(Crossing.new(a, i, b, j, u.over, _hit_p[h]))
 			under_passes.erase(u)
 
 
