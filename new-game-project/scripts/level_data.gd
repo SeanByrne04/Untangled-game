@@ -1,0 +1,159 @@
+class_name LevelData
+extends RefCounted
+## One level, read from `levels/level_NNN.json`. The format is documented in
+## docs/levels.md. Parsing never throws: problems are collected in `errors`, and a level
+## with errors must not be played.
+
+const FORMAT_VERSION: int = 1
+## Rope / slot colours a level may use, by name.
+const COLORS: Dictionary = {
+	"red": Color("#e5484d"),
+	"blue": Color("#3e7bfa"),
+	"green": Color("#30a46c"),
+	"yellow": Color("#f5a524"),
+	"purple": Color("#8e4ec6"),
+	"orange": Color("#e5732a"),
+}
+## Pin types a level may use (more arrive in Phase 3).
+const PIN_TYPES: PackedStringArray = ["standard"]
+
+var id: String = ""
+var seed: int = 0
+var hand_edited: bool = false
+var generator: String = ""
+var difficulty: int = 0
+## [3-star time, 2-star time] in seconds, ascending.
+var star_times: Array[float] = []
+## Slot colour names, left to right.
+var top_slots: PackedStringArray = PackedStringArray()
+var bottom_slots: PackedStringArray = PackedStringArray()
+## Each: {color: String, path: PackedVector2Array, length: float (<= 0 = auto), pins: PackedStringArray}
+var ropes: Array[Dictionary] = []
+## Each: {over: int, under: int, at: Vector2} (rope indices).
+var crossings: Array[Dictionary] = []
+var errors: PackedStringArray = PackedStringArray()
+
+
+static func from_file(path: String) -> LevelData:
+	var file: FileAccess = FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		var missing: LevelData = LevelData.new()
+		missing.errors.append("can't open %s" % path)
+		return missing
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	if not parsed is Dictionary:
+		var bad: LevelData = LevelData.new()
+		bad.errors.append("%s is not a JSON object" % path)
+		return bad
+	return from_dict(parsed)
+
+
+static func from_dict(d: Dictionary) -> LevelData:
+	var level: LevelData = LevelData.new()
+	if int(d.get("version", 0)) != FORMAT_VERSION:
+		level.errors.append("version must be %d" % FORMAT_VERSION)
+	level.id = str(d.get("id", ""))
+	level.seed = int(d.get("seed", 0))
+	level.hand_edited = bool(d.get("hand_edited", false))
+	level.generator = str(d.get("generator", ""))
+	level.difficulty = int(d.get("difficulty", 0))
+
+	var times: Array = d.get("star_times", [])
+	if times.size() != 2 or float(times[0]) <= 0.0 or float(times[1]) <= float(times[0]):
+		level.errors.append("star_times must be [3-star seconds, 2-star seconds], ascending")
+	else:
+		level.star_times = [float(times[0]), float(times[1])]
+
+	var slots: Dictionary = d.get("slots", {})
+	level.top_slots = PackedStringArray(slots.get("top", []))
+	level.bottom_slots = PackedStringArray(slots.get("bottom", []))
+	for name in level.top_slots + level.bottom_slots:
+		if not COLORS.has(name):
+			level.errors.append("unknown slot colour '%s'" % name)
+
+	var rope_list: Array = d.get("ropes", [])
+	if rope_list.is_empty():
+		level.errors.append("a level needs at least one rope")
+	for k in rope_list.size():
+		var r: Dictionary = rope_list[k]
+		var color: String = str(r.get("color", ""))
+		if not COLORS.has(color):
+			level.errors.append("rope %d: unknown colour '%s'" % [k, color])
+		var path: PackedVector2Array = PackedVector2Array()
+		for p in r.get("path", []):
+			path.append(Vector2(float(p[0]), float(p[1])))
+		if path.size() < 2:
+			level.errors.append("rope %d: path needs at least 2 points" % k)
+		var pins: PackedStringArray = PackedStringArray(r.get("pins", ["standard", "standard"]))
+		if pins.size() != 2:
+			level.errors.append("rope %d: needs exactly 2 pins" % k)
+		for pin in pins:
+			if not PIN_TYPES.has(pin):
+				level.errors.append("rope %d: unknown pin type '%s'" % [k, pin])
+		var length: Variant = r.get("length", "auto")
+		level.ropes.append({
+			"color": color,
+			"path": path,
+			"length": -1.0 if length is String else float(length),
+			"pins": pins,
+		})
+		# Every pin needs a slot of its colour somewhere.
+		var free: int = level.top_slots.count(color) + level.bottom_slots.count(color)
+		var needed: int = 0
+		for other in rope_list:
+			if str(other.get("color", "")) == color:
+				needed += 2
+		if free < needed:
+			level.errors.append("rope %d: %d %s pins but only %d %s slots" % [k, needed, color, free, color])
+
+	for c in d.get("crossings", []):
+		var over: int = int(c.get("over", -1))
+		var under: int = int(c.get("under", -1))
+		var at: Array = c.get("at", [])
+		if over < 0 or under < 0 or over >= level.ropes.size() or under >= level.ropes.size() or over == under or at.size() != 2:
+			level.errors.append("bad crossing %s" % str(c))
+			continue
+		level.crossings.append({"over": over, "under": under, "at": Vector2(float(at[0]), float(at[1]))})
+	return level
+
+
+func is_valid() -> bool:
+	return errors.is_empty()
+
+
+func to_dict() -> Dictionary:
+	var rope_list: Array = []
+	for r in ropes:
+		var path: Array = []
+		for p: Vector2 in r["path"]:
+			path.append([snappedf(p.x, 0.1), snappedf(p.y, 0.1)])
+		rope_list.append({
+			"color": r["color"],
+			"length": "auto" if r["length"] <= 0.0 else snappedf(r["length"], 0.1),
+			"pins": Array(r["pins"]),
+			"path": path,
+		})
+	var cross_list: Array = []
+	for c in crossings:
+		var at: Vector2 = c["at"]
+		cross_list.append({"over": c["over"], "under": c["under"], "at": [snappedf(at.x, 0.1), snappedf(at.y, 0.1)]})
+	return {
+		"version": FORMAT_VERSION,
+		"id": id,
+		"seed": seed,
+		"hand_edited": hand_edited,
+		"generator": generator,
+		"difficulty": difficulty,
+		"star_times": star_times,
+		"slots": {"top": Array(top_slots), "bottom": Array(bottom_slots)},
+		"ropes": rope_list,
+		"crossings": cross_list,
+	}
+
+
+func save(path: String) -> Error:
+	var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		return FileAccess.get_open_error()
+	file.store_string(JSON.stringify(to_dict(), "  ", false) + "\n")
+	return OK

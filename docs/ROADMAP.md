@@ -24,7 +24,8 @@ Rules for working through this file are in CLAUDE.md ("Workflow"). In short: go 
   - Before Phase 2 (Sean): moves counter replaced by a count-up timer that decides 1-3 stars (level 1: 3 under 1:00, 2 under 2:00); level 1 gets a third (green) rope and green slots. design.md and README updated.
 
 ## Phase 2 - Levels and win flow
-- [ ] 2.1 Level file format (JSON in `new-game-project/levels/`): ropes (colour, length, start path, pin types), slots, initial crossings (over/under), star times (3-star and 2-star finish times), seed, `hand_edited` flag.
+- [x] 2.1 Level file format (JSON in `new-game-project/levels/`): ropes (colour, length, start path, pin types), slots, initial crossings (over/under), star times (3-star and 2-star finish times), seed, `hand_edited` flag.
+  - `LevelData` (scripts/level_data.gd) parses and validates; format documented in docs/levels.md. Slots are colour names spaced evenly; rope length `auto` = design rule.
 - [ ] 2.2 Level loader; current prototype becomes `level_001`.
 - [ ] 2.3 Move counter (pin drops), Reset button, win check only when settled.
 - [ ] 2.4 Level-complete screen: finish time, 1-3 stars vs the level's star times, Next / Replay.

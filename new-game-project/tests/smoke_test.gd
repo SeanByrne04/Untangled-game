@@ -29,6 +29,7 @@ func _process(_delta: float) -> bool:
 
 
 func _run() -> void:
+	_test_level_format()
 	_test_default_level()
 	_test_taps()
 	_test_taut()
@@ -48,6 +49,32 @@ func _run() -> void:
 
 
 # --- Helpers ---------------------------------------------------------------
+
+func _test_level_format() -> void:
+	print("Level file format")
+	var good: Dictionary = {
+		"version": 1, "id": "t", "seed": 7, "hand_edited": true, "generator": "hand", "difficulty": 2,
+		"star_times": [40, 90],
+		"slots": {"top": ["red", "blue"], "bottom": ["blue", "red"]},
+		"ropes": [
+			{"color": "red", "length": "auto", "pins": ["standard", "standard"], "path": [[200, 400], [500, 700]]},
+			{"color": "blue", "length": 800, "path": [[500, 400], [200, 700]]},
+		],
+		"crossings": [{"over": 1, "under": 0, "at": [350, 550]}],
+	}
+	var data: LevelData = LevelData.from_dict(good)
+	_check(data.is_valid(), "a well-formed level parses (%s)" % ", ".join(data.errors))
+	_check(data.ropes.size() == 2 and data.ropes[0]["length"] < 0.0 and data.ropes[1]["length"] == 800.0, "rope lengths: auto and fixed")
+	_check(data.star_times == [40.0, 90.0] and data.seed == 7 and data.hand_edited, "star times, seed and hand_edited read")
+	var again: LevelData = LevelData.from_dict(JSON.parse_string(JSON.stringify(data.to_dict())))
+	_check(again.is_valid() and JSON.stringify(again.to_dict()) == JSON.stringify(data.to_dict()), "a level survives a save/load round trip")
+	var bad: Dictionary = good.duplicate(true)
+	bad["star_times"] = [90, 40]
+	bad["ropes"][0]["color"] = "pink"
+	bad["slots"]["top"] = ["red"]
+	bad["crossings"] = [{"over": 0, "under": 0, "at": [0, 0]}]
+	_check(LevelData.from_dict(bad).errors.size() >= 4, "bad star times, colours, missing slots and crossings are reported (%s)" % ", ".join(LevelData.from_dict(bad).errors))
+
 
 func _check(cond: bool, msg: String) -> void:
 	if cond:
