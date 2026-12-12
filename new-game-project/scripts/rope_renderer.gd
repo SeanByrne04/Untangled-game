@@ -1,0 +1,157 @@
+class_name RopeRenderer
+extends Node2D
+## Draws ropes as smooth curves: each rope's simulation points are run through a
+## Catmull-Rom spline and drawn with Line2D (round joints and caps, antialiased).
+## Layering: ropes in draw order, then at every crossing the top rope is patched over the
+## bottom one, then the held pin's lifted end (with a shadow). Pins sit above all of it.
+
+## Curve points per rope segment.
+const SUBDIVISIONS: int = 3
+const OUTLINE_EXTRA: float = 5.0
+const OUTLINE_DARKEN: float = 0.4
+const SHADOW_OFFSET: Vector2 = Vector2(6, 10)
+const SHADOW_COLOR: Color = Color(0, 0, 0, 0.18)
+const Z_PATCH: int = 100
+const Z_LIFTED: int = 200
+## Pins and the debug overlay must use z_index above this.
+const Z_TOP: int = 300
+
+var world: RopeWorld
+
+var _base: Array[Line2D] = []
+var _pool: Array[Line2D] = []
+var _pool_used: int = 0
+## Smoothed curve of each rope this frame (same order as world.ropes).
+var _curves: Array[PackedVector2Array] = []
+
+
+## Rebuilds every line from the world's current state. Call after each simulation step.
+func refresh() -> void:
+	_pool_used = 0
+	_ensure_base_lines(world.ropes.size() * 2)
+	_curves.resize(world.ropes.size())
+	for k in world.ropes.size():
+		_curves[k] = _smooth(world.ropes[k].points)
+
+	# 1. Every rope, outline then fill, lowest draw order first.
+	for k in world.ropes.size():
+		var rope: Rope = world.ropes[k]
+		var z: int = int(rope.base_height) * 2
+		_set_line(_base[k * 2], _curves[k], rope.thickness + OUTLINE_EXTRA, _outline(rope), z, true)
+		_set_line(_base[k * 2 + 1], _curves[k], rope.thickness, rope.color, z + 1, true)
+
+	# 2. At each crossing, the top rope is redrawn over the bottom one.
+	for c in world.crossings:
+		if not c.top.is_segment_lifted(c.top_segment()):
+			_patch(c.top, c.top_segment(), Z_PATCH)
+	# 2b. Where a slack loop is sliding out under a rope, that rope is drawn over it.
+	for u in world.under_passes:
+		for seg in u.over_segments:
+			_patch(u.over, seg, Z_PATCH)
+
+	# 3. The held pin's lifted end floats above everything, with a shadow.
+	for rope in world.ropes:
+		var first_l: int = -1
+		var last_l: int = -1
+		for i in rope.point_count():
+			if rope.is_lifted(i):
+				if first_l < 0:
+					first_l = i
+				last_l = i
+		if first_l >= 0:
+			_draw_lifted(rope, maxi(first_l - 2, 0), mini(last_l + 2, rope.point_count() - 1))
+
+	for k in range(_pool_used, _pool.size()):
+		_pool[k].visible = false
+
+
+## Redraws `rope` around segment `seg` on top. The outline has flat ends; the fill runs a
+## little wider with round ends, so the outline's cut edges land on the rope's own outline
+## and no seam shows.
+func _patch(rope: Rope, seg: int, z: int) -> void:
+	var reach: int = world.overlap_range(rope, rope) + 1
+	var last: int = rope.point_count() - 1
+	var curve: PackedVector2Array = _curves[world.ropes.find(rope)]
+	var outline_pts: PackedVector2Array = _slice(curve, maxi(seg - reach, 0), mini(seg + 1 + reach, last))
+	var fill_pts: PackedVector2Array = _slice(curve, maxi(seg - reach - 1, 0), mini(seg + 2 + reach, last))
+	_set_line(_take(), outline_pts, rope.thickness + OUTLINE_EXTRA, _outline(rope), z, false)
+	_set_line(_take(), fill_pts, rope.thickness, rope.color, z + 1, true)
+
+
+func _draw_lifted(rope: Rope, from: int, to: int) -> void:
+	var curve: PackedVector2Array = _curves[world.ropes.find(rope)]
+	var pts: PackedVector2Array = _slice(curve, from, to)
+	var shadow: PackedVector2Array = pts.duplicate()
+	for k in shadow.size():
+		shadow[k] += SHADOW_OFFSET
+	_set_line(_take(), shadow, rope.thickness, SHADOW_COLOR, Z_LIFTED, true)
+	_set_line(_take(), pts, rope.thickness + OUTLINE_EXTRA, _outline(rope), Z_LIFTED + 1, true)
+	_set_line(_take(), pts, rope.thickness, rope.color.lightened(0.15), Z_LIFTED + 2, true)
+
+
+func _outline(rope: Rope) -> Color:
+	return rope.color.darkened(OUTLINE_DARKEN)
+
+
+## Catmull-Rom through all points (end tangents clamped), SUBDIVISIONS points per segment.
+func _smooth(points: PackedVector2Array) -> PackedVector2Array:
+	var n: int = points.size()
+	var out: PackedVector2Array = PackedVector2Array()
+	if n < 2:
+		return out
+	out.resize((n - 1) * SUBDIVISIONS + 1)
+	var k: int = 0
+	for i in n - 1:
+		var p0: Vector2 = points[maxi(i - 1, 0)]
+		var p1: Vector2 = points[i]
+		var p2: Vector2 = points[i + 1]
+		var p3: Vector2 = points[mini(i + 2, n - 1)]
+		for s in SUBDIVISIONS:
+			var t: float = float(s) / float(SUBDIVISIONS)
+			var t2: float = t * t
+			var t3: float = t2 * t
+			out[k] = 0.5 * ((2.0 * p1) + (p2 - p0) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 + (3.0 * p1 - p0 - 3.0 * p2 + p3) * t3)
+			k += 1
+	out[k] = points[n - 1]
+	return out
+
+
+## Curve points covering rope points from..to.
+func _slice(curve: PackedVector2Array, from: int, to: int) -> PackedVector2Array:
+	return curve.slice(from * SUBDIVISIONS, to * SUBDIVISIONS + 1)
+
+
+func _ensure_base_lines(count: int) -> void:
+	while _base.size() < count:
+		var line: Line2D = _new_line()
+		_base.append(line)
+	for k in _base.size():
+		_base[k].visible = k < count
+
+
+func _take() -> Line2D:
+	if _pool_used >= _pool.size():
+		_pool.append(_new_line())
+	var line: Line2D = _pool[_pool_used]
+	_pool_used += 1
+	line.visible = true
+	return line
+
+
+func _new_line() -> Line2D:
+	var line: Line2D = Line2D.new()
+	line.joint_mode = Line2D.LINE_JOINT_ROUND
+	line.antialiased = true
+	line.texture_mode = Line2D.LINE_TEXTURE_NONE
+	add_child(line)
+	return line
+
+
+func _set_line(line: Line2D, pts: PackedVector2Array, width: float, color: Color, z: int, round_caps: bool) -> void:
+	line.points = pts
+	line.width = width
+	line.default_color = color
+	line.z_index = z
+	var cap: Line2D.LineCapMode = Line2D.LINE_CAP_ROUND if round_caps else Line2D.LINE_CAP_NONE
+	line.begin_cap_mode = cap
+	line.end_cap_mode = cap

@@ -13,9 +13,9 @@ var top: Rope
 var point: Vector2
 ## Marked for removal during a tracking pass.
 var dead: bool = false
-## Around the crossing point the two ropes overlap on purpose and don't collide. Wider for
-## shallow crossing angles, where the ropes run alongside each other for longer.
-var overlap_radius: float = 0.0
+## Segments within this many indices of the crossing (on each rope) overlap on purpose and
+## don't collide. More for shallow crossing angles, where the ropes run alongside for longer.
+var overlap_segs: int = 2
 
 
 func _init(p_rope_a: Rope, p_seg_a: int, p_rope_b: Rope, p_seg_b: int, p_top: Rope, p_point: Vector2) -> void:

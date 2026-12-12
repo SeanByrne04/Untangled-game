@@ -15,6 +15,7 @@ var enabled: bool = false
 
 
 func _ready() -> void:
+	z_index = RopeRenderer.Z_TOP + 10
 	visible = false
 	set_process(false)
 

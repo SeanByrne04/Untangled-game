@@ -1,6 +1,6 @@
 class_name RopeWorld
 extends Node2D
-## Rope simulation and rope rendering. Position-based ropes with fixed length, bending
+## Rope simulation (drawing is done by RopeRenderer). Position-based ropes with fixed length, bending
 ## resistance, rope-rope collision and persistent crossings with over/under.
 ## Crossings never flip. Only the held pin travels over ropes; a crossing it makes
 ## has the dragged rope on top. A crossing is removed only when it slides off a rope end,
@@ -15,7 +15,7 @@ const ITERATIONS: int = 8
 ## Velocity kept per frame (applied per substep as DAMPING^(1/SUBSTEPS)).
 const DAMPING: float = 0.98
 ## Bending: max turn per joint (degrees), so ropes curve instead of folding into kinks.
-const MAX_BEND_DEGREES: float = 36.0
+const MAX_BEND_DEGREES: float = 25.0
 const BEND_STIFFNESS: float = 0.5
 ## After each substep the bend limit is enforced hard (stiffness 1) for this many passes,
 ## so a fast whip can never leave a folded corner. Slight length error is fixed next substep.
@@ -32,9 +32,11 @@ const MAX_PIN_STEP: float = 9.0
 const CROSSING_TRACK_EXTRA: int = 4
 ## How hard a crossing pulls two ropes back together if they start to separate mid-rope.
 const CROSSING_STIFFNESS: float = 1.0
-## How much a top rope is carried along when the rope under it moves (0..1).
+## How much a top rope is carried along when the rope under it moves sideways (0..1).
 const CROSSING_FRICTION: float = 0.5
 const COLLISION_STIFFNESS: float = 0.6
+## Shallowest crossing angle (as sine) that still widens the overlap zone (~20 degrees).
+const MIN_OVERLAP_SIN: float = 0.35
 ## Extra gap kept between ropes (px) so resting ropes don't buzz against each other.
 const COLLISION_MARGIN: float = 1.0
 ## Board friction: points slower than this (px per substep) lose most of their speed,
@@ -73,6 +75,7 @@ var _rope_of: PackedInt32Array = PackedInt32Array()
 var _saved_pos: PackedVector2Array = PackedVector2Array()
 var _saved_prev: PackedVector2Array = PackedVector2Array()
 var _quiet_frames: int = 0
+var _renderer: RopeRenderer
 
 # Broad phase: segment p = points p..p+1 (same rope). Linked lists per grid cell.
 var _grid_w: int = 1
@@ -92,10 +95,16 @@ var _all_hit_p: PackedInt32Array = PackedInt32Array()
 var _all_hit_q: PackedInt32Array = PackedInt32Array()
 var _all_hit_pt: PackedVector2Array = PackedVector2Array()
 var _friction_mid: PackedVector2Array = PackedVector2Array()
-var _draw_buf: PackedVector2Array = PackedVector2Array()
 # Closest-point results from _closest_segment_params.
 var _cs: float = 0.0
 var _ct: float = 0.0
+
+
+func _ready() -> void:
+	_renderer = RopeRenderer.new()
+	_renderer.world = self
+	add_child(_renderer)
+	move_child(_renderer, 0)
 
 
 func clear() -> void:
@@ -131,6 +140,8 @@ func add_rope(rope: Rope, start_pin: Pin, end_pin: Pin) -> void:
 	pins.append(end_pin)
 	add_child(start_pin)
 	add_child(end_pin)
+	start_pin.z_index = RopeRenderer.Z_TOP
+	end_pin.z_index = RopeRenderer.Z_TOP
 	for i in rope.point_count():
 		_pos.append(rope.points[i])
 		_prev.append(rope.points[i])
@@ -147,6 +158,8 @@ func detect_initial_crossings() -> void:
 	crossings.clear()
 	_build_candidates()
 	_update_crossings()
+	_sync_ropes()
+	_renderer.refresh()
 
 
 func other_pin(pin: Pin) -> Pin:
@@ -249,7 +262,7 @@ func step(delta: float) -> void:
 	_sync_ropes()
 	_update_sleep()
 	last_step_usec = Time.get_ticks_usec() - t0
-	queue_redraw()
+	_renderer.refresh()
 
 
 func _cancel_glide() -> void:
@@ -516,19 +529,21 @@ func _update_overlap_radii() -> void:
 		if da.length_squared() > 0.0001 and db.length_squared() > 0.0001:
 			sin_angle = absf(da.normalized().cross(db.normalized()))
 		var min_d: float = (c.rope_a.thickness + c.rope_b.thickness) * 0.5 + COLLISION_MARGIN
-		var seg: float = maxf(c.rope_a.segment_length, c.rope_b.segment_length)
-		c.overlap_radius = min_d / maxf(sin_angle, 0.2) + seg
+		var seg: float = minf(c.rope_a.segment_length, c.rope_b.segment_length)
+		var radius: float = min_d / maxf(sin_angle, MIN_OVERLAP_SIN)
+		c.overlap_segs = maxi(overlap_range(c.rope_a, c.rope_b), ceili(radius / seg) + 1)
 
 
-## True if segments p (rope a) and q (rope b), with midpoints mid_p/mid_q, lie in the
-## overlap zone of one of a/b's crossings.
-func _in_crossing_overlap(a: Rope, b: Rope, mid_p: Vector2, mid_q: Vector2) -> bool:
+## True if segment i of a and j of b are both within the overlap zone of one of a/b's
+## crossings (counted along each rope, so another loop of the same rope still collides).
+func _in_crossing_overlap(a: Rope, i: int, b: Rope, j: int) -> bool:
 	for c in crossings:
-		if not ((c.rope_a == a and c.rope_b == b) or (c.rope_a == b and c.rope_b == a)):
-			continue
-		var r2: float = c.overlap_radius * c.overlap_radius
-		if mid_p.distance_squared_to(c.point) < r2 and mid_q.distance_squared_to(c.point) < r2:
-			return true
+		if c.rope_a == a and c.rope_b == b:
+			if absi(c.seg_a - i) <= c.overlap_segs and absi(c.seg_b - j) <= c.overlap_segs:
+				return true
+		elif c.rope_a == b and c.rope_b == a:
+			if absi(c.seg_a - j) <= c.overlap_segs and absi(c.seg_b - i) <= c.overlap_segs:
+				return true
 	return false
 
 
@@ -551,7 +566,7 @@ func _consider_pair(a: Rope, p: int, b: Rope, q: int, mid_p: Vector2) -> void:
 	# Lifted segments pass over; ropes at a crossing (or a loop sliding under) overlap on purpose.
 	if a.is_segment_lifted(i) or b.is_segment_lifted(j):
 		return
-	if _near_crossing(a, i, b, j, _overlap_range(a, b)) or _in_crossing_overlap(a, b, mid_p, mid_q):
+	if _in_crossing_overlap(a, i, b, j):
 		return
 	if _under_pass_covers(a, i, b, j) != null:
 		return
@@ -607,7 +622,8 @@ func _solve_collisions() -> void:
 
 
 ## Segments within this many indices of a crossing overlap on purpose (they don't collide).
-func _overlap_range(a: Rope, b: Rope) -> int:
+## Also how far a crossing patch extends when drawing.
+func overlap_range(a: Rope, b: Rope) -> int:
 	var min_d: float = (a.thickness + b.thickness) * 0.5
 	return maxi(2, ceili(min_d / minf(a.segment_length, b.segment_length)) + 1)
 
@@ -683,7 +699,7 @@ func _update_crossings() -> void:
 
 
 func _update_pair_crossings(a: Rope, b: Rope) -> void:
-	var overlap: int = _overlap_range(a, b)
+	var overlap: int = overlap_range(a, b)
 	var track: int = overlap + CROSSING_TRACK_EXTRA
 	var ai: int = _rope_of[a.first]
 	var bi: int = _rope_of[b.first]
@@ -720,6 +736,12 @@ func _update_pair_crossings(a: Rope, b: Rope) -> void:
 		elif _slid_off_end(c):
 			c.dead = true
 		# Otherwise keep it: _enforce_crossings pulls the ropes back together.
+		# Pulled out from under: the crossing has reached the held pin's lifted tip while
+		# the other rope is on top - the end goes under and its slack follows.
+		if not c.dead and held_pin != null and c.top != held_pin.rope \
+				and (c.rope_a == held_pin.rope or c.rope_b == held_pin.rope) \
+				and held_pin.rope.is_segment_lifted(c.segment_of(held_pin.rope)):
+			_start_under_pass(c)
 	_remove_dead_crossings()
 
 	# 3. Intersections nobody tracks are new crossings, unless they are just the
@@ -734,13 +756,8 @@ func _update_pair_crossings(a: Rope, b: Rope) -> void:
 		var trapped: Crossing = _trapping_crossing(a, i, b, j)
 		if trapped != null:
 			# Pulled back under the rope it was trapped under: that crossing slides off, and
-			# the slack between the end and it slides out under the other rope.
-			var held: Rope = held_pin.rope
-			var end_seg: int = 0 if held.end_index_of(held_pin) == 0 else held.segment_count() - 1
-			var to_seg: int = trapped.segment_of(held)
-			to_seg += overlap if to_seg > end_seg else -overlap
-			under_passes.append(UnderPass.new(held, trapped.other_rope(held), end_seg, clampi(to_seg, 0, held.segment_count() - 1)))
-			trapped.dead = true
+			# the slack behind the end slides out under the other rope.
+			_start_under_pass(trapped)
 			continue
 		crossings.append(Crossing.new(a, i, b, j, _decide_top(a, i, b, j), _hit_p[h]))
 	_remove_dead_crossings()
@@ -811,6 +828,38 @@ func _slid_off_end(c: Crossing) -> bool:
 
 func _param_at_rope_end(rope: Rope, seg: int, param: float) -> bool:
 	return (seg == 0 and param <= 0.0001) or (seg == rope.segment_count() - 1 and param >= 0.9999)
+
+
+## Threading: crossing `trapped` (held rope underneath) is removed and the held rope, from
+## its held end up to just before its next crossing (or its far end), slides freely under
+## the rope that was on top until it has cleared it.
+func _start_under_pass(trapped: Crossing) -> void:
+	var held: Rope = held_pin.rope
+	var over: Rope = trapped.other_rope(held)
+	var from_start: bool = held.end_index_of(held_pin) == 0
+	var end_seg: int = 0 if from_start else held.segment_count() - 1
+	var far_seg: int = held.segment_count() - 1 if from_start else 0
+	var trapped_seg: int = trapped.segment_of(held)
+	for c in crossings:
+		if c == trapped or c.dead or (c.rope_a != held and c.rope_b != held):
+			continue
+		var s: int = c.segment_of(held)
+		var gap: int = c.overlap_segs + 1
+		if from_start and s > trapped_seg:
+			far_seg = mini(far_seg, s - gap)
+		elif not from_start and s < trapped_seg:
+			far_seg = maxi(far_seg, s + gap)
+	if from_start:
+		far_seg = maxi(far_seg, trapped_seg)
+	else:
+		far_seg = mini(far_seg, trapped_seg)
+	trapped.dead = true
+	for u in under_passes:
+		if u.rope == held and u.over == over:
+			u.seg_from = mini(u.seg_from, mini(end_seg, far_seg))
+			u.seg_to = maxi(u.seg_to, maxi(end_seg, far_seg))
+			return
+	under_passes.append(UnderPass.new(held, over, end_seg, far_seg))
 
 
 ## The under-pass that lets segment i of a slide under b (or j of b under a), or null.
@@ -981,6 +1030,10 @@ func _apply_crossing_friction() -> void:
 			continue
 		var q: int = c.bottom().first + c.bottom_segment()
 		var moved: Vector2 = (_pos[q] + _pos[q + 1]) * 0.5 - _friction_mid[k]
+		# Only sideways motion of the rope underneath carries the top rope. A rope sliding
+		# along its own length under another (being pulled through) doesn't drag it.
+		var along: Vector2 = (_pos[q + 1] - _pos[q]).normalized()
+		moved -= along * moved.dot(along)
 		if moved.length_squared() < 0.0001:
 			continue
 		var push: Vector2 = moved * CROSSING_FRICTION
@@ -988,76 +1041,3 @@ func _apply_crossing_friction() -> void:
 			if _inv[p] > 0.0:
 				_pos[p] += push
 				_prev[p] += push
-
-
-# --- Drawing ---------------------------------------------------------------
-
-func _draw() -> void:
-	var order: Array[Rope] = ropes.duplicate()
-	order.sort_custom(func(x: Rope, y: Rope) -> bool: return x.base_height < y.base_height)
-	# 1. Ropes lying on the board, lowest first.
-	for rope in order:
-		_draw_rope_range(rope, 0, rope.point_count() - 1, false)
-	# 2. At each crossing, redraw the top rope over the bottom one.
-	for c in crossings:
-		var ts: int = c.top_segment()
-		if c.top.is_segment_lifted(ts):
-			continue
-		_draw_crossing_patch(c.top, ts)
-	# 2b. Where a slack loop is sliding out under a rope, that rope is drawn over it.
-	for u in under_passes:
-		for seg in u.over_segments:
-			_draw_crossing_patch(u.over, seg)
-	# 3. The held pin's lifted end floats above everything, with a shadow.
-	for rope in order:
-		var first_l: int = -1
-		var last_l: int = -1
-		for i in rope.point_count():
-			if rope.is_lifted(i):
-				if first_l < 0:
-					first_l = i
-				last_l = i
-		if first_l >= 0:
-			_draw_rope_range(rope, maxi(first_l - 1, 0), mini(last_l + 1, rope.point_count() - 1), true)
-
-
-## Redraws `rope` around segment `seg` so it sits on top. Outline over a short range,
-## fill wider so the outline's cut ends land on the rope's own outline (no seams).
-func _draw_crossing_patch(rope: Rope, seg: int) -> void:
-	var reach: int = _overlap_range(rope, rope) + 1
-	var last: int = rope.point_count() - 1
-	_draw_rope_range(rope, maxi(seg - reach, 0), mini(seg + 1 + reach, last), false,
-		maxi(seg - reach - 1, 0), mini(seg + 2 + reach, last))
-
-
-## Draws points from..to of a rope. fill_from/fill_to (if >= 0) widen the fill pass only.
-func _draw_rope_range(rope: Rope, from: int, to: int, lifted: bool, fill_from: int = -1, fill_to: int = -1) -> void:
-	var count: int = to - from + 1
-	if count < 2:
-		return
-	_fill_buffer(rope, from, to)
-	var w: float = rope.thickness
-	if lifted:
-		var shadow_off: Vector2 = Vector2(6, 10)
-		var shadow: Color = Color(0, 0, 0, 0.18)
-		for k in count:
-			_draw_buf[k] += shadow_off
-		draw_polyline(_draw_buf, shadow, w, true)
-		for k in count:
-			_draw_buf[k] -= shadow_off
-	var outline: Color = rope.color.darkened(0.4)
-	draw_polyline(_draw_buf, outline, w + 5.0, true)
-	for k in count:
-		draw_circle(_draw_buf[k], (w + 5.0) * 0.5, outline)
-	var fill: Color = rope.color.lightened(0.15) if lifted else rope.color
-	if fill_from >= 0:
-		_fill_buffer(rope, fill_from, fill_to)
-	draw_polyline(_draw_buf, fill, w, true)
-	for k in _draw_buf.size():
-		draw_circle(_draw_buf[k], w * 0.5, fill)
-
-
-func _fill_buffer(rope: Rope, from: int, to: int) -> void:
-	_draw_buf.resize(to - from + 1)
-	for k in _draw_buf.size():
-		_draw_buf[k] = rope.points[from + k]
