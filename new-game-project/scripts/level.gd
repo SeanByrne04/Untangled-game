@@ -11,7 +11,8 @@ const BANNER_RESERVE: float = 110.0
 const TOP_SLOT_Y: float = 160.0
 const BOTTOM_SLOT_Y: float = 1060.0
 const SLOT_XS: Array[float] = [135.0, 285.0, 435.0, 585.0]
-const ROPE_POINTS: int = 32
+## Target rope segment length (px). Short segments keep ropes smooth (rope-physics skill).
+const SEGMENT_LENGTH: float = 10.0
 const ROPE_THICKNESS: float = 20.0
 ## A touch only grabs a pin after the finger travels this far (px). Taps do nothing.
 const DRAG_THRESHOLD: float = 10.0
@@ -114,7 +115,7 @@ func build_from_specs(specs: Array[Dictionary]) -> void:
 	_pending_pin = null
 	for k in specs.size():
 		var spec: Dictionary = specs[k]
-		var rope: Rope = Rope.along_path(spec["color"], spec["path"], ROPE_POINTS, ROPE_THICKNESS)
+		var rope: Rope = Rope.along_path(spec["color"], spec["path"], SEGMENT_LENGTH, ROPE_THICKNESS)
 		var h: float = spec.get("height", 1.0)
 		var split: float = spec.get("height_from", 2.0)
 		var h_after: float = spec.get("height_after", h)
@@ -227,7 +228,7 @@ func _try_snap(pin: Pin) -> void:
 			best_d = d
 			best = slot
 	if best != null:
-		pin.position = best.position
+		world.glide_pin(pin, best.position)
 		pin.slot = best
 		best.occupant = pin
 

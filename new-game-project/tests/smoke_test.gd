@@ -37,6 +37,7 @@ func _run() -> void:
 	_test_drag_over_makes_top()
 	_test_no_sideways_escape()
 	_test_win()
+	_test_smooth()
 
 
 # --- Helpers ---------------------------------------------------------------
@@ -268,6 +269,46 @@ func _test_win() -> void:
 	_check(level.moves == 6, "6 moves counted (got %d)" % level.moves)
 	level.build_level()
 	_check(level.moves == 0 and world.crossings.size() == 1, "Reset restores this layout")
+
+
+func _max_bend_degrees() -> float:
+	var worst: float = 0.0
+	for rope in level.world.ropes:
+		for i in range(1, rope.point_count() - 1):
+			var d1: Vector2 = rope.points[i] - rope.points[i - 1]
+			var d2: Vector2 = rope.points[i + 1] - rope.points[i]
+			if d1.length_squared() > 0.01 and d2.length_squared() > 0.01:
+				worst = maxf(worst, rad_to_deg(absf(d1.angle_to(d2))))
+	return worst
+
+
+func _test_smooth() -> void:
+	print("Smoothness")
+	level.build_from_specs(Level.default_specs())
+	level.set_physics_process(false)
+	var world: RopeWorld = level.world
+	_steps(60)
+	var pin: Pin = _pin_near(Vector2(330, 990))
+	world.grab(pin)
+	var worst: float = 0.0
+	# Fast flick: the finger jumps 300 px in 3 frames, then whips back.
+	var targets: Array[Vector2] = [Vector2(620, 1000), Vector2(620, 1000), Vector2(620, 1000), Vector2(150, 950), Vector2(150, 950), Vector2(150, 950)]
+	for target in targets:
+		pin.on_drag(target)
+		for _k in 10:
+			world.step(DT)
+			worst = maxf(worst, _max_bend_degrees())
+	world.release()
+	_check(worst < 60.0, "fast drags never fold a joint past 60 degrees (worst %.0f)" % worst)
+	_steps(240)
+	_check(world.is_settled(), "board settles after the flick")
+	var before: PackedVector2Array = world.ropes[0].points
+	_steps(60)
+	var wobble: float = 0.0
+	for i in before.size():
+		wobble = maxf(wobble, before[i].distance_to(world.ropes[0].points[i]))
+	_check(wobble < 0.5, "a rope at rest doesn't wobble (moved %.2f px in 1 s)" % wobble)
+	_check(world.asleep, "simulation sleeps when settled")
 
 
 # --- Input helpers ---------------------------------------------------------

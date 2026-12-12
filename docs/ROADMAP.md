@@ -11,7 +11,8 @@ Rules for working through this file are in CLAUDE.md ("Workflow"). In short: go 
   - Touch only arms a pin; grab happens after 10 px of travel (`Level.DRAG_THRESHOLD`). Smoke test sends real touch events.
 - [x] 1.3 Only the held pin is lifted; new crossings made by dragging put the dragged rope on top; crossings disappear only by sliding off a rope end.
   - Sean decided (12 Dec): a held end pulled back across the rope it's trapped under (at its nearest crossing) threads UNDER - that crossing slides off and the slack slides out under that rope (`UnderPass`). Ropes can never be peeled off sideways. Overstretching steps are undone so taut ropes can't cut through others.
-- [ ] 1.4 Smoothness pass (rope-physics skill, "Smoothness"): more points, stronger solver, bending constraint, smoothed pin movement, jitter-free collision, sleep when settled.
+- [x] 1.4 Smoothness pass (rope-physics skill, "Smoothness"): more points, stronger solver, bending constraint, smoothed pin movement, jitter-free collision, sleep when settled.
+  - 10 px segments; 3 substeps x 8 iterations; tethers stop stretch; bend limit 36 deg/joint (sag + spacing, plus a hard pass per substep); pin eases at max 9 px/substep; grid broad phase; angle-aware overlap zone at crossings; board friction + sleep. Slot snap now glides. Tuning knobs at the top of rope_world.gd.
 - [ ] 1.5 Smooth rendering: Catmull-Rom/Curve2D rope drawing with round joints/caps, crossings still drawn correctly.
 - [ ] 1.6 Performance check: 6 ropes at 60 fps (log frame time in debug overlay).
 - **GATE 1** - Sean playtests: ropes look smooth, no jitter, tapping changes nothing, a rope trapped underneath must be pulled out from under.
