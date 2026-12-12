@@ -100,6 +100,9 @@ func _run() -> void:
 	world.release()
 	_steps(30)
 
+	print("Taps do nothing")
+	_tap_tests()
+
 	print("Pulling past rope length")
 	var red_start: Pin = _pin_near(Vector2(170, 470))
 	world.grab(red_start)
@@ -136,3 +139,58 @@ func _run() -> void:
 	print("Reset")
 	level.build_level()
 	_check(level.moves == 0 and world.crossings.size() == 2, "reset restores the start state")
+
+
+func _touch(pos: Vector2, pressed: bool) -> void:
+	var ev: InputEventScreenTouch = InputEventScreenTouch.new()
+	ev.index = 0
+	ev.position = pos
+	ev.pressed = pressed
+	level._unhandled_input(ev)
+
+
+func _touch_drag(pos: Vector2) -> void:
+	var ev: InputEventScreenDrag = InputEventScreenDrag.new()
+	ev.index = 0
+	ev.position = pos
+	level._unhandled_input(ev)
+
+
+func _snapshot() -> String:
+	var parts: PackedStringArray = PackedStringArray()
+	for rope in level.world.ropes:
+		parts.append("%s|%s" % [rope.base_height, rope.heights])
+	for c in level.world.crossings:
+		parts.append("%d:%d:%d" % [c.seg_a, c.seg_b, level.world.ropes.find(c.top)])
+	parts.append(str(level.moves))
+	return ";".join(parts)
+
+
+func _tap_tests() -> void:
+	var world: RopeWorld = level.world
+	_steps(30)
+	var pin: Pin = world.pins[0]
+	var before: String = _snapshot()
+	var pos_before: Vector2 = pin.position
+	_touch(pin.position, true)
+	_check(world.held_pin == null, "touch down alone does not grab")
+	_steps(5)
+	_touch(pin.position, false)
+	_steps(5)
+	_check(_snapshot() == before, "tap changes no heights, crossings, draw order or moves")
+	_check(pin.position == pos_before, "tap does not move the pin")
+
+	_touch(pin.position, true)
+	_touch_drag(pin.position + Vector2(6, 0))
+	_check(world.held_pin == null, "6 px wiggle stays under the drag threshold")
+	_touch(pin.position + Vector2(6, 0), false)
+	_check(_snapshot() == before, "sub-threshold wiggle counts as a tap")
+
+	_touch(pin.position, true)
+	_touch_drag(pin.position + Vector2(25, 0))
+	_check(world.held_pin == pin, "dragging past the threshold grabs the pin")
+	_steps(10)
+	_touch(pin.position, false)
+	_check(level.moves == 1, "a real drag counts as one move (got %d)" % level.moves)
+	level.build_level()
+	level.set_physics_process(false)

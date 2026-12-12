@@ -13,6 +13,8 @@ const BOTTOM_SLOT_Y: float = 1060.0
 const SLOT_XS: Array[float] = [135.0, 285.0, 435.0, 585.0]
 const ROPE_POINTS: int = 32
 const ROPE_THICKNESS: float = 20.0
+## A touch only grabs a pin after the finger travels this far (px). Taps do nothing.
+const DRAG_THRESHOLD: float = 10.0
 
 const RED: Color = Color("#e5484d")
 const BLUE: Color = Color("#3e7bfa")
@@ -26,6 +28,9 @@ var won: bool = false
 
 var _slot_layer: Node2D
 var _held_touch: int = -1
+## Pin under the finger that hasn't passed the drag threshold yet.
+var _pending_pin: Pin
+var _pending_start: Vector2 = Vector2.ZERO
 var _active_touches: Dictionary = {}
 var _moves_label: Label
 var _win_label: Label
@@ -78,6 +83,7 @@ func build_level() -> void:
 	moves = 0
 	won = false
 	_held_touch = -1
+	_pending_pin = null
 
 	var red_path: PackedVector2Array = PackedVector2Array([
 		Vector2(170, 470), Vector2(560, 470), Vector2(560, 800), Vector2(170, 800)])
@@ -128,16 +134,28 @@ func _unhandled_input(event: InputEvent) -> void:
 			if _held_touch < 0 and not won:
 				var pin: Pin = _pin_at(touch.position)
 				if pin != null:
+					# Not grabbed yet: a tap must change nothing.
 					_held_touch = touch.index
-					world.grab(pin)
-					pin.on_drag(touch.position)
+					_pending_pin = pin
+					_pending_start = touch.position
 		else:
 			_active_touches.erase(touch.index)
 			if touch.index == _held_touch:
-				_drop_held()
+				if world.held_pin != null:
+					_drop_held()
+				else:
+					_held_touch = -1
+					_pending_pin = null
 	elif event is InputEventScreenDrag:
 		var drag: InputEventScreenDrag = event
-		if drag.index == _held_touch and world.held_pin != null:
+		if drag.index != _held_touch:
+			return
+		if world.held_pin == null and _pending_pin != null:
+			if drag.position.distance_to(_pending_start) < DRAG_THRESHOLD:
+				return
+			world.grab(_pending_pin)
+			_pending_pin = null
+		if world.held_pin != null:
 			world.held_pin.on_drag(drag.position)
 	elif event is InputEventKey:
 		var key: InputEventKey = event

@@ -7,7 +7,8 @@ Rules for working through this file are in CLAUDE.md ("Workflow"). In short: go 
 ## Phase 1 - Rope feel (fix the prototype)
 - [x] 1.1 Remove "bring to top" behaviour: grabbing/tapping never flips existing crossings or raises a rope's draw order (see rope-physics skill, "Crossings").
   - grab() no longer flips crossings; _raise_draw_order removed. Smoke test checks both.
-- [ ] 1.2 Drag threshold: taps do nothing and don't count as moves.
+- [x] 1.2 Drag threshold: taps do nothing and don't count as moves.
+  - Touch only arms a pin; grab happens after 10 px of travel (`Level.DRAG_THRESHOLD`). Smoke test sends real touch events.
 - [ ] 1.3 Only the held pin is lifted; new crossings made by dragging put the dragged rope on top; crossings disappear only by sliding off a rope end.
 - [ ] 1.4 Smoothness pass (rope-physics skill, "Smoothness"): more points, stronger solver, bending constraint, smoothed pin movement, jitter-free collision, sleep when settled.
 - [ ] 1.5 Smooth rendering: Catmull-Rom/Curve2D rope drawing with round joints/caps, crossings still drawn correctly.
