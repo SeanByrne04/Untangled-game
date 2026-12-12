@@ -15,7 +15,8 @@ Rules for working through this file are in CLAUDE.md ("Workflow"). In short: go 
   - 10 px segments; 3 substeps x 8 iterations; tethers stop stretch; bend limit 36 deg/joint (sag + spacing, plus a hard pass per substep); pin eases at max 9 px/substep; grid broad phase; angle-aware overlap zone at crossings; board friction + sleep. Slot snap now glides. Tuning knobs at the top of rope_world.gd.
 - [x] 1.5 Smooth rendering: Catmull-Rom/Curve2D rope drawing with round joints/caps, crossings still drawn correctly.
   - `RopeRenderer`: Catmull-Rom (3 per segment) into Line2D, round joints/caps; crossing patches are slices of the same curve. Bend limit lowered to 25 deg so tight curves don't notch. Also fixed: friction only carries sideways motion; overlap zone is per-rope index range; a crossing reaching the held tip from underneath becomes an UnderPass.
-- [ ] 1.6 Performance check: 6 ropes at 60 fps (log frame time in debug overlay).
+- [x] 1.6 Performance check: 6 ropes at 60 fps (log frame time in debug overlay).
+  - Overlay shows frame + rope-step time (avg/max over 60 frames). Debug stress layout: F4 / four-finger tap (6 ropes x 32 pts, 9 crossings). `tests/perf_test.gd`: desktop avg 4.2 ms/frame with a pin always dragged (all 6 awake). Broad phase once per frame, 4 iterations (was 8), per-rope sleep. **Phone not measured yet.**
 - **GATE 1** - Sean playtests: ropes look smooth, no jitter, tapping changes nothing, a rope trapped underneath must be pulled out from under.
 
 ## Phase 2 - Levels and win flow

@@ -11,7 +11,7 @@ extends Node2D
 ## points start (`first`). Ropes get a copy of their points after every step.
 
 const SUBSTEPS: int = 3
-const ITERATIONS: int = 8
+const ITERATIONS: int = 4
 ## Velocity kept per frame (applied per substep as DAMPING^(1/SUBSTEPS)).
 const DAMPING: float = 0.98
 ## Bending: max turn per joint (degrees), so ropes curve instead of folding into kinks.
@@ -48,8 +48,15 @@ const SETTLE_SPEED: float = 0.25
 ## Below this speed (px per frame) for SLEEP_FRAMES frames, the simulation sleeps.
 const SLEEP_SPEED: float = 0.05
 const SLEEP_FRAMES: int = 30
-## Broad-phase grid cell (px). Must exceed the largest collision reach.
-const GRID_CELL: float = 48.0
+## Collision pairs are picked each substep from the frame's candidates with this much
+## slack (px) for movement within the substep.
+const CONTACT_SLACK: float = 4.0
+## The broad phase runs once per frame, so its pairs allow this much movement (px): the
+## most the held pin can travel in one frame.
+const FRAME_SLACK: float = MAX_PIN_STEP * SUBSTEPS
+## Broad-phase grid cell (px). Must exceed the largest candidate reach
+## (rope thickness + segment length + COLLISION_MARGIN + FRAME_SLACK).
+const GRID_CELL: float = 64.0
 
 var ropes: Array[Rope] = []
 var pins: Array[Pin] = []
@@ -72,9 +79,25 @@ var _prev: PackedVector2Array = PackedVector2Array()
 var _height: PackedFloat32Array = PackedFloat32Array()
 var _inv: PackedFloat32Array = PackedFloat32Array()
 var _rope_of: PackedInt32Array = PackedInt32Array()
+## Per point (as segment start): half rope thickness + half segment length, for broad phase.
+var _half_extent: PackedFloat32Array = PackedFloat32Array()
+## Per point: segment length of its rope (for the crossing hit pre-check).
+var _seg_len: PackedFloat32Array = PackedFloat32Array()
+## Segment midpoints, refreshed by _build_candidates.
+var _mid: PackedVector2Array = PackedVector2Array()
+## Bit k set on a segment if it lies in crossing k's overlap zone (crossings 0..62).
+var _zone_mask: PackedInt64Array = PackedInt64Array()
+## Bit k set on segments of under-pass k's passing range / of the rope it passes under.
+var _under_mask: PackedInt64Array = PackedInt64Array()
+var _under_over_mask: PackedInt64Array = PackedInt64Array()
 var _saved_pos: PackedVector2Array = PackedVector2Array()
 var _saved_prev: PackedVector2Array = PackedVector2Array()
 var _quiet_frames: int = 0
+## Per point: inverse mass, or 0 while its rope sleeps (so other ropes can't move it).
+var _w: PackedFloat32Array = PackedFloat32Array()
+## Per rope: 1 while simulated. A rope nothing is moving goes to sleep on its own.
+var _rope_awake: PackedByteArray = PackedByteArray()
+var _rope_quiet: PackedInt32Array = PackedInt32Array()
 var _renderer: RopeRenderer
 
 # Broad phase: segment p = points p..p+1 (same rope). Linked lists per grid cell.
@@ -120,7 +143,12 @@ func clear() -> void:
 	_prev.resize(0)
 	_height.resize(0)
 	_inv.resize(0)
+	_w.resize(0)
+	_rope_awake.resize(0)
+	_rope_quiet.resize(0)
 	_rope_of.resize(0)
+	_half_extent.resize(0)
+	_seg_len.resize(0)
 	wake()
 
 
@@ -147,8 +175,13 @@ func add_rope(rope: Rope, start_pin: Pin, end_pin: Pin) -> void:
 		_prev.append(rope.points[i])
 		_height.append(rope.heights[i])
 		_inv.append(rope.inv_mass(i))
+		_w.append(rope.inv_mass(i))
 		_rope_of.append(ri)
+		_half_extent.append((rope.thickness + rope.segment_length) * 0.5)
+		_seg_len.append(rope.segment_length)
 	_cell_next.resize(_pos.size())
+	_rope_awake.append(1)
+	_rope_quiet.append(0)
 	wake()
 
 
@@ -157,6 +190,7 @@ func add_rope(rope: Rope, start_pin: Pin, end_pin: Pin) -> void:
 func detect_initial_crossings() -> void:
 	crossings.clear()
 	_build_candidates()
+	_build_masks()
 	_update_crossings()
 	_sync_ropes()
 	_renderer.refresh()
@@ -169,6 +203,36 @@ func other_pin(pin: Pin) -> Pin:
 func wake() -> void:
 	asleep = false
 	_quiet_frames = 0
+	for k in ropes.size():
+		_wake_rope(k)
+
+
+## Wakes one rope (the one being moved). Ropes it touches wake as it reaches them.
+func _wake_for(rope: Rope) -> void:
+	asleep = false
+	_wake_rope(ropes.find(rope))
+
+
+func _wake_rope(k: int) -> void:
+	_rope_quiet[k] = 0
+	if _rope_awake[k] == 1:
+		return
+	_rope_awake[k] = 1
+	var rope: Rope = ropes[k]
+	for p in range(rope.first, rope.first + rope.point_count()):
+		_w[p] = _inv[p]
+
+
+func _sleep_rope(k: int) -> void:
+	_rope_awake[k] = 0
+	var rope: Rope = ropes[k]
+	for p in range(rope.first, rope.first + rope.point_count()):
+		_w[p] = 0.0
+		_prev[p] = _pos[p]
+
+
+func is_rope_awake(rope: Rope) -> bool:
+	return _rope_awake[ropes.find(rope)] == 1
 
 
 ## Eases a released pin to `target` (e.g. into a slot) over the next frames instead of
@@ -176,7 +240,7 @@ func wake() -> void:
 func glide_pin(pin: Pin, target: Vector2) -> void:
 	gliding_pin = pin
 	_glide_target = target
-	wake()
+	_wake_for(pin.rope)
 
 
 # --- Held pin --------------------------------------------------------------
@@ -194,7 +258,7 @@ func grab(pin: Pin) -> void:
 	var last: int = rope.point_count() - 1
 	for k in mini(LIFT_POINTS, rope.point_count()):
 		_set_height(rope, k if from_start else last - k, Rope.LIFT_HEIGHT)
-	wake()
+	_wake_for(rope)
 
 
 func release() -> void:
@@ -209,7 +273,7 @@ func release() -> void:
 		if rope.is_lifted(i):
 			_set_height(rope, i, rope.base_height)
 	pin.queue_redraw()
-	wake()
+	_wake_for(rope)
 
 
 func _set_height(rope: Rope, i: int, h: float) -> void:
@@ -221,13 +285,16 @@ func _set_height(rope: Rope, i: int, h: float) -> void:
 
 func step(delta: float) -> void:
 	if asleep and held_pin == null and gliding_pin == null:
+		last_step_usec = 0
 		return
 	var t0: int = Time.get_ticks_usec()
 	for pin in pins:
 		pin.physics_step(delta)
 	var damping: float = pow(DAMPING, 1.0 / float(SUBSTEPS))
+	_build_candidates()
+	_wake_touched_ropes()
 	for _s in SUBSTEPS:
-		_build_candidates()
+		_build_contacts()
 		var mover: Pin = held_pin if held_pin != null else gliding_pin
 		if mover == null:
 			_substep(damping)
@@ -257,7 +324,7 @@ func step(delta: float) -> void:
 			elif blocked:
 				# The rope is too taut to reach the slot: give up, the pin stays out of it.
 				_cancel_glide()
-	_build_candidates()
+	_build_masks()
 	_update_crossings()
 	_sync_ropes()
 	_update_sleep()
@@ -279,7 +346,8 @@ func _substep(damping: float) -> void:
 	_apply_pins()
 	for iter in ITERATIONS:
 		_solve_distance(iter % 2 == 1)
-		_solve_tethers()
+		if iter == ITERATIONS - 1:
+			_solve_tethers()
 		_solve_bending(BEND_STIFFNESS)
 		_solve_collisions()
 		_enforce_crossings()
@@ -305,7 +373,7 @@ func _pin_target(pin: Pin, goal: Vector2) -> Vector2:
 
 func _integrate(damping: float) -> void:
 	for p in _pos.size():
-		if _inv[p] == 0.0:
+		if _w[p] == 0.0:
 			continue
 		var cur: Vector2 = _pos[p]
 		var vel: Vector2 = (cur - _prev[p]) * damping
@@ -329,6 +397,8 @@ func _apply_pins() -> void:
 ## Sweeps alternate direction so corrections from either pin travel the rope equally fast.
 func _solve_distance(backward: bool) -> void:
 	for rope in ropes:
+		if _rope_awake[_rope_of[rope.first]] == 0:
+			continue
 		var seg: float = rope.segment_length
 		var n: int = rope.point_count() - 1
 		for k in n:
@@ -339,8 +409,8 @@ func _solve_distance(backward: bool) -> void:
 			var dist: float = delta.length()
 			if dist < 0.0001:
 				continue
-			var wa: float = _inv[p]
-			var wb: float = _inv[p + 1]
+			var wa: float = _w[p]
+			var wb: float = _w[p + 1]
 			var w: float = wa + wb
 			if w == 0.0:
 				continue
@@ -354,6 +424,8 @@ func _solve_distance(backward: bool) -> void:
 ## untouched. Keeps long ropes from going stretchy when pulled hard.
 func _solve_tethers() -> void:
 	for rope in ropes:
+		if _rope_awake[_rope_of[rope.first]] == 0:
+			continue
 		var seg: float = rope.segment_length
 		var last: int = rope.point_count() - 1
 		var a: Vector2 = _pos[rope.first]
@@ -389,6 +461,8 @@ func _pin_is_moving(pin: Pin) -> bool:
 func _solve_bending(stiffness: float) -> void:
 	var sag_ratio: float = sin(deg_to_rad(MAX_BEND_DEGREES) * 0.5)
 	for rope in ropes:
+		if _rope_awake[_rope_of[rope.first]] == 0:
+			continue
 		var max_sag: float = rope.segment_length * sag_ratio
 		for p in range(rope.first + 1, rope.first + rope.point_count() - 1):
 			var a: Vector2 = _pos[p - 1]
@@ -398,9 +472,9 @@ func _solve_bending(stiffness: float) -> void:
 			var sag: float = h.length()
 			if sag <= max_sag:
 				continue
-			var wa: float = _inv[p - 1]
-			var wb: float = _inv[p]
-			var wc: float = _inv[p + 1]
+			var wa: float = _w[p - 1]
+			var wb: float = _w[p]
+			var wc: float = _w[p + 1]
 			var denom: float = wb + 0.25 * (wa + wc)
 			if denom == 0.0:
 				continue
@@ -419,24 +493,63 @@ func _solve_bending(stiffness: float) -> void:
 			var dist: float = delta.length()
 			if dist >= min_d or dist < 0.0001:
 				continue
-			var w: float = _inv[p] + _inv[p + 2]
+			var w: float = _w[p] + _w[p + 2]
 			if w == 0.0:
 				continue
 			var corr: Vector2 = delta * ((dist - min_d) / (dist * w) * stiffness)
-			_pos[p] = a2 + corr * _inv[p]
-			_pos[p + 2] = c2 - corr * _inv[p + 2]
+			_pos[p] = a2 + corr * _w[p]
+			_pos[p + 2] = c2 - corr * _w[p + 2]
 
 
 func _update_sleep() -> void:
-	if held_pin != null or gliding_pin != null:
-		_quiet_frames = 0
-		return
-	if max_point_speed() < SLEEP_SPEED:
-		_quiet_frames += 1
-		if _quiet_frames >= SLEEP_FRAMES:
-			asleep = true
-	else:
-		_quiet_frames = 0
+	var moving: Rope = null
+	if held_pin != null:
+		moving = held_pin.rope
+	elif gliding_pin != null:
+		moving = gliding_pin.rope
+	var all_asleep: bool = true
+	for k in ropes.size():
+		if _rope_awake[k] == 0:
+			continue
+		var rope: Rope = ropes[k]
+		if rope == moving or _rope_speed(rope) >= SLEEP_SPEED:
+			_rope_quiet[k] = 0
+		else:
+			_rope_quiet[k] += 1
+			if _rope_quiet[k] >= SLEEP_FRAMES:
+				_sleep_rope(k)
+				continue
+		all_asleep = false
+	asleep = all_asleep
+	_quiet_frames = 0
+
+
+## Wakes sleeping ropes that a moving segment of an awake rope could reach this frame
+## (touching it, or crossing it).
+func _wake_touched_ropes() -> void:
+	var min_move: float = SLEEP_SPEED / float(SUBSTEPS)
+	var min_move2: float = min_move * min_move
+	var k: int = 0
+	while k < _cand.size():
+		var p: int = _cand[k]
+		var q: int = _cand[k + 1]
+		k += 2
+		var rp: int = _rope_of[p]
+		var rq: int = _rope_of[q]
+		if _rope_awake[rp] == _rope_awake[rq]:
+			continue
+		var mover: int = p if _rope_awake[rp] == 1 else q
+		if _pos[mover].distance_squared_to(_prev[mover]) >= min_move2 \
+				or _pos[mover + 1].distance_squared_to(_prev[mover + 1]) >= min_move2:
+			_wake_rope(rq if mover == p else rp)
+
+
+## Largest point movement of one rope over the last substep, scaled to px per frame.
+func _rope_speed(rope: Rope) -> float:
+	var best: float = 0.0
+	for p in range(rope.first, rope.first + rope.point_count()):
+		best = maxf(best, _pos[p].distance_squared_to(_prev[p]))
+	return sqrt(best) * float(SUBSTEPS)
 
 
 ## Copies the flat simulation state into each rope (for drawing, debug and tests).
@@ -480,45 +593,112 @@ func _clamp_point(p: Vector2, margin: float) -> Vector2:
 
 func _clamp_to_bounds() -> void:
 	for rope in ropes:
+		if _rope_awake[_rope_of[rope.first]] == 0:
+			continue
 		var m: float = rope.thickness * 0.5
 		for p in range(rope.first, rope.first + rope.point_count()):
-			if _inv[p] > 0.0:
+			if _w[p] > 0.0:
 				_pos[p] = _clamp_point(_pos[p], m)
 
 
 # --- Broad phase -----------------------------------------------------------
 
 ## Bins every segment by midpoint into a grid, then lists segment pairs from different
-## ropes that are close enough to collide or cross. Run once per substep.
+## ropes that are close enough to touch or cross at any time this frame. Run once per frame;
+## _build_contacts narrows it down each substep.
 func _build_candidates() -> void:
+	var n: int = _pos.size()
 	_grid_w = maxi(1, ceili(bounds.size.x / GRID_CELL) + 2)
 	_grid_h = maxi(1, ceili(bounds.size.y / GRID_CELL) + 2)
 	_cell_head.resize(_grid_w * _grid_h)
 	_cell_head.fill(-1)
-	_cell_next.resize(_pos.size())
-	var origin: Vector2 = bounds.position - Vector2(GRID_CELL, GRID_CELL)
+	_cell_next.resize(n)
+	_mid.resize(n)
+	var ox: float = bounds.position.x - GRID_CELL
+	var oy: float = bounds.position.y - GRID_CELL
+	var inv_cell: float = 1.0 / GRID_CELL
 	for rope in ropes:
 		for p in range(rope.first, rope.first + rope.point_count() - 1):
-			var cell: int = _cell_index((_pos[p] + _pos[p + 1]) * 0.5, origin)
+			var m: Vector2 = (_pos[p] + _pos[p + 1]) * 0.5
+			_mid[p] = m
+			var cell: int = clampi(floori((m.y - oy) * inv_cell), 0, _grid_h - 1) * _grid_w \
+				+ clampi(floori((m.x - ox) * inv_cell), 0, _grid_w - 1)
 			_cell_next[p] = _cell_head[cell]
 			_cell_head[cell] = p
 
-	_update_overlap_radii()
 	_cand.resize(0)
-	_coll.resize(0)
+	var extra: float = COLLISION_MARGIN + FRAME_SLACK
 	for rope in ropes:
 		var ra: int = _rope_of[rope.first]
 		for p in range(rope.first, rope.first + rope.point_count() - 1):
-			var mid: Vector2 = (_pos[p] + _pos[p + 1]) * 0.5
-			var cx: int = clampi(floori((mid.x - origin.x) / GRID_CELL), 0, _grid_w - 1)
-			var cy: int = clampi(floori((mid.y - origin.y) / GRID_CELL), 0, _grid_h - 1)
+			var mp: Vector2 = _mid[p]
+			var ep: float = _half_extent[p] + extra
+			var cx: int = clampi(floori((mp.x - ox) * inv_cell), 0, _grid_w - 1)
+			var cy: int = clampi(floori((mp.y - oy) * inv_cell), 0, _grid_h - 1)
 			for gy in range(maxi(cy - 1, 0), mini(cy + 2, _grid_h)):
+				var row: int = gy * _grid_w
 				for gx in range(maxi(cx - 1, 0), mini(cx + 2, _grid_w)):
-					var q: int = _cell_head[gy * _grid_w + gx]
+					var q: int = _cell_head[row + gx]
 					while q >= 0:
 						if _rope_of[q] > ra:
-							_consider_pair(rope, p, ropes[_rope_of[q]], q, mid)
+							var reach: float = ep + _half_extent[q]
+							if mp.distance_squared_to(_mid[q]) <= reach * reach:
+								_cand.append(p)
+								_cand.append(q)
 						q = _cell_next[q]
+
+
+## Picks this substep's collision pairs out of the frame's candidates: close enough to touch
+## soon, neither lifted, and not overlapping on purpose (at a crossing, or a loop sliding under).
+func _build_contacts() -> void:
+	_build_masks()
+	_coll.resize(0)
+	var k: int = 0
+	while k < _cand.size():
+		var p: int = _cand[k]
+		var q: int = _cand[k + 1]
+		k += 2
+		if _rope_awake[_rope_of[p]] == 0 and _rope_awake[_rope_of[q]] == 0:
+			continue
+		var contact: float = _half_extent[p] + _half_extent[q] + COLLISION_MARGIN + CONTACT_SLACK
+		if ((_pos[p] + _pos[p + 1]) * 0.5).distance_squared_to((_pos[q] + _pos[q + 1]) * 0.5) > contact * contact:
+			continue
+		if (_zone_mask[p] & _zone_mask[q]) != 0 or (_under_mask[p] & _under_over_mask[q]) != 0 \
+				or (_under_over_mask[p] & _under_mask[q]) != 0:
+			continue
+		if _height[p] >= Rope.LIFT_HEIGHT or _height[p + 1] >= Rope.LIFT_HEIGHT \
+				or _height[q] >= Rope.LIFT_HEIGHT or _height[q + 1] >= Rope.LIFT_HEIGHT:
+			continue
+		_coll.append(p)
+		_coll.append(q)
+
+
+## Marks each crossing's overlap zone and each under-pass on per-segment bit masks, so the
+## broad phase can filter pairs with a bitwise AND. Crossings past 62 fall back to a slow check.
+func _build_masks() -> void:
+	var n: int = _pos.size()
+	_update_overlap_radii()
+	_zone_mask.resize(n)
+	_zone_mask.fill(0)
+	_under_mask.resize(n)
+	_under_mask.fill(0)
+	_under_over_mask.resize(n)
+	_under_over_mask.fill(0)
+	for k in mini(crossings.size(), 62):
+		var c: Crossing = crossings[k]
+		var bit: int = 1 << k
+		for rope_seg in [[c.rope_a, c.seg_a], [c.rope_b, c.seg_b]]:
+			var rope: Rope = rope_seg[0]
+			var seg: int = rope_seg[1]
+			for i in range(maxi(seg - c.overlap_segs, 0), mini(seg + c.overlap_segs, rope.segment_count() - 1) + 1):
+				_zone_mask[rope.first + i] |= bit
+	for k in mini(under_passes.size(), 62):
+		var u: UnderPass = under_passes[k]
+		var bit: int = 1 << k
+		for i in range(u.seg_from, u.seg_to + 1):
+			_under_mask[u.rope.first + i] |= bit
+		for j in u.over.segment_count():
+			_under_over_mask[u.over.first + j] |= bit
 
 
 func _update_overlap_radii() -> void:
@@ -534,46 +714,6 @@ func _update_overlap_radii() -> void:
 		c.overlap_segs = maxi(overlap_range(c.rope_a, c.rope_b), ceili(radius / seg) + 1)
 
 
-## True if segment i of a and j of b are both within the overlap zone of one of a/b's
-## crossings (counted along each rope, so another loop of the same rope still collides).
-func _in_crossing_overlap(a: Rope, i: int, b: Rope, j: int) -> bool:
-	for c in crossings:
-		if c.rope_a == a and c.rope_b == b:
-			if absi(c.seg_a - i) <= c.overlap_segs and absi(c.seg_b - j) <= c.overlap_segs:
-				return true
-		elif c.rope_a == b and c.rope_b == a:
-			if absi(c.seg_a - j) <= c.overlap_segs and absi(c.seg_b - i) <= c.overlap_segs:
-				return true
-	return false
-
-
-func _cell_index(p: Vector2, origin: Vector2) -> int:
-	var cx: int = clampi(floori((p.x - origin.x) / GRID_CELL), 0, _grid_w - 1)
-	var cy: int = clampi(floori((p.y - origin.y) / GRID_CELL), 0, _grid_h - 1)
-	return cy * _grid_w + cx
-
-
-func _consider_pair(a: Rope, p: int, b: Rope, q: int, mid_p: Vector2) -> void:
-	var reach: float = (a.thickness + b.thickness) * 0.5 + COLLISION_MARGIN \
-		+ (a.segment_length + b.segment_length) * 0.5 + MAX_PIN_STEP
-	var mid_q: Vector2 = (_pos[q] + _pos[q + 1]) * 0.5
-	if mid_p.distance_squared_to(mid_q) > reach * reach:
-		return
-	_cand.append(p)
-	_cand.append(q)
-	var i: int = p - a.first
-	var j: int = q - b.first
-	# Lifted segments pass over; ropes at a crossing (or a loop sliding under) overlap on purpose.
-	if a.is_segment_lifted(i) or b.is_segment_lifted(j):
-		return
-	if _in_crossing_overlap(a, i, b, j):
-		return
-	if _under_pass_covers(a, i, b, j) != null:
-		return
-	_coll.append(p)
-	_coll.append(q)
-
-
 # --- Collision -------------------------------------------------------------
 
 func _solve_collisions() -> void:
@@ -582,13 +722,15 @@ func _solve_collisions() -> void:
 		var p: int = _coll[k]
 		var q: int = _coll[k + 1]
 		k += 2
-		var a: Rope = ropes[_rope_of[p]]
-		var b: Rope = ropes[_rope_of[q]]
-		var min_d: float = (a.thickness + b.thickness) * 0.5 + COLLISION_MARGIN
 		var a0: Vector2 = _pos[p]
 		var a1: Vector2 = _pos[p + 1]
 		var b0: Vector2 = _pos[q]
 		var b1: Vector2 = _pos[q + 1]
+		# Cheap reject: midpoints farther apart than both half-extents can't be touching.
+		var reach: float = _half_extent[p] + _half_extent[q] + COLLISION_MARGIN
+		if ((a0 + a1) * 0.5).distance_squared_to((b0 + b1) * 0.5) > reach * reach:
+			continue
+		var min_d: float = (_half_extent[p] - _seg_len[p] * 0.5) + (_half_extent[q] - _seg_len[q] * 0.5) + COLLISION_MARGIN
 		_closest_segment_params(a0, a1, b0, b1)
 		var s: float = _cs
 		var t: float = _ct
@@ -606,10 +748,10 @@ func _solve_collisions() -> void:
 				n = -n
 		else:
 			n /= d
-		var wa0: float = _inv[p] * (1.0 - s)
-		var wa1: float = _inv[p + 1] * s
-		var wb0: float = _inv[q] * (1.0 - t)
-		var wb1: float = _inv[q + 1] * t
+		var wa0: float = _w[p] * (1.0 - s)
+		var wa1: float = _w[p + 1] * s
+		var wb0: float = _w[q] * (1.0 - t)
+		var wb1: float = _w[q + 1] * t
 		var denom: float = wa0 * (1.0 - s) + wa1 * s + wb0 * (1.0 - t) + wb1 * t
 		if denom <= 0.0:
 			continue
@@ -688,6 +830,10 @@ func _update_crossings() -> void:
 		var p: int = _cand[k]
 		var q: int = _cand[k + 1]
 		k += 2
+		# Two segments can only intersect if their midpoints are within half their lengths.
+		var reach: float = (_seg_len[p] + _seg_len[q]) * 0.6
+		if ((_pos[p] + _pos[p + 1]) * 0.5).distance_squared_to((_pos[q] + _pos[q + 1]) * 0.5) > reach * reach:
+			continue
 		var hit: Variant = Geometry2D.segment_intersects_segment(_pos[p], _pos[p + 1], _pos[q], _pos[q + 1])
 		if hit != null:
 			_all_hit_p.append(p)
@@ -959,10 +1105,10 @@ func _enforce_crossings() -> void:
 		if d < 0.0001:
 			continue
 		var n: Vector2 = gap / d
-		var wa0: float = _inv[p] * (1.0 - s)
-		var wa1: float = _inv[p + 1] * s
-		var wb0: float = _inv[q] * (1.0 - t)
-		var wb1: float = _inv[q + 1] * t
+		var wa0: float = _w[p] * (1.0 - s)
+		var wa1: float = _w[p + 1] * s
+		var wb0: float = _w[q] * (1.0 - t)
+		var wb1: float = _w[q + 1] * t
 		var denom: float = wa0 * (1.0 - s) + wa1 * s + wb0 * (1.0 - t) + wb1 * t
 		if denom <= 0.0:
 			continue
@@ -979,6 +1125,10 @@ func _enforce_crossings() -> void:
 func _retrack_locally(c: Crossing) -> bool:
 	var a: Rope = c.rope_a
 	var b: Rope = c.rope_b
+	var p0: int = a.first + c.seg_a
+	var q0: int = b.first + c.seg_b
+	if Geometry2D.segment_intersects_segment(_pos[p0], _pos[p0 + 1], _pos[q0], _pos[q0 + 1]) != null:
+		return true
 	for di in [0, -1, 1]:
 		var i: int = c.seg_a + di
 		if i < 0 or i >= a.segment_count():
@@ -1038,6 +1188,6 @@ func _apply_crossing_friction() -> void:
 			continue
 		var push: Vector2 = moved * CROSSING_FRICTION
 		for p: int in range(top.first + ts, top.first + ts + 2):
-			if _inv[p] > 0.0:
+			if _w[p] > 0.0:
 				_pos[p] += push
 				_prev[p] += push

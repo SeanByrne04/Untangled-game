@@ -29,6 +29,7 @@ var won: bool = false
 
 var _slot_layer: Node2D
 var _specs: Array[Dictionary] = []
+var _stress: bool = false
 var _held_touch: int = -1
 ## Pin under the finger that hasn't passed the drag threshold yet.
 var _pending_pin: Pin
@@ -94,6 +95,35 @@ static func default_specs() -> Array[Dictionary]:
 	]
 
 
+## Debug stress layout (performance check, roadmap 1.6): three wavy horizontal ropes woven
+## with three wavy vertical ropes - 6 ropes, 9 crossings. `span` is each rope's straight
+## length in px: 270 gives ~30 points per rope (the rope-physics target), 600 gives ~65.
+static func stress_specs(span: float = 270.0) -> Array[Dictionary]:
+	var colors: Array[Color] = [RED, BLUE, Color("#30a46c"), Color("#f5a524"), Color("#8e4ec6"), Color("#e5732a")]
+	var specs: Array[Dictionary] = []
+	var gap: float = span / 3.0
+	var centre: Vector2 = Vector2(360.0, 640.0)
+	for k in 3:
+		var path: PackedVector2Array = PackedVector2Array()
+		for s in 7:
+			path.append(centre + Vector2(-span * 0.5 + span / 6.0 * s, (k - 1) * gap + (12.0 if s % 2 == 0 else -12.0)))
+		specs.append({"color": colors[k], "path": path, "height": 1.0 + float(k % 2)})
+	for k in 3:
+		var path: PackedVector2Array = PackedVector2Array()
+		for s in 7:
+			path.append(centre + Vector2((k - 1) * gap + (12.0 if s % 2 == 0 else -12.0), -span * 0.5 + span / 6.0 * s))
+		specs.append({"color": colors[3 + k], "path": path, "height": 2.0 - float(k % 2)})
+	return specs
+
+
+## Debug: swaps between the normal layout and the 6-rope stress layout.
+func toggle_stress_layout() -> void:
+	if not OS.is_debug_build():
+		return
+	_stress = not _stress
+	build_from_specs(stress_specs() if _stress else default_specs())
+
+
 ## (Re)builds the current layout (Reset).
 func build_level() -> void:
 	if _specs.is_empty():
@@ -157,6 +187,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_active_touches[touch.index] = true
 			if _active_touches.size() == 3 and OS.is_debug_build():
 				overlay.toggle()
+			elif _active_touches.size() == 4 and OS.is_debug_build():
+				overlay.toggle()  # undo the 3-finger toggle that fired a moment ago
+				toggle_stress_layout()
 			if _held_touch < 0 and not won:
 				var pin: Pin = _pin_at(touch.position)
 				if pin != null:
@@ -187,6 +220,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		var key: InputEventKey = event
 		if key.pressed and not key.echo and key.keycode == KEY_F3 and OS.is_debug_build():
 			overlay.toggle()
+		elif key.pressed and not key.echo and key.keycode == KEY_F4 and OS.is_debug_build():
+			toggle_stress_layout()
 
 
 func _pin_at(pos: Vector2) -> Pin:
