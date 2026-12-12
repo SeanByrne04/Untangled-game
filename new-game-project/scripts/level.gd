@@ -290,6 +290,7 @@ func build_from_specs(specs: Array[Dictionary], crossing_tops: Array[Dictionary]
 
 func _physics_process(delta: float) -> void:
 	world.step(delta)
+	_snap_self_moving()
 	if not won and is_solved():
 		won = true
 		_update_hud()
@@ -400,7 +401,15 @@ func _drop_held() -> void:
 	_try_snap(pin)
 
 
-func _try_snap(pin: Pin) -> void:
+## A pin moving on its own (falling, floating) locks into a free slot it touches, like a
+## dropped pin does.
+func _snap_self_moving() -> void:
+	for pin in world.pins:
+		if pin.is_self_moving() and _try_snap(pin):
+			pin.on_snapped()
+
+
+func _try_snap(pin: Pin) -> bool:
 	var best: Slot = null
 	var best_d: float = Slot.SNAP_RADIUS
 	for slot in slots:
@@ -410,10 +419,12 @@ func _try_snap(pin: Pin) -> void:
 		if d < best_d:
 			best_d = d
 			best = slot
-	if best != null:
-		world.glide_pin(pin, best.position)
-		pin.slot = best
-		best.occupant = pin
+	if best == null:
+		return false
+	world.glide_pin(pin, best.position)
+	pin.slot = best
+	best.occupant = pin
+	return true
 
 
 # --- HUD -------------------------------------------------------------------

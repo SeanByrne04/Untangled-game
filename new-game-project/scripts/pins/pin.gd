@@ -1,7 +1,8 @@
 class_name Pin
 extends Node2D
 ## Base pin. One sits at each end of a rope. Subclasses override the hooks
-## (on_grab / on_drag / on_release / physics_step / can_grab) to change behaviour;
+## (on_grab / on_drag / on_release / physics_step / can_grab, and for pins that move on
+## their own: is_self_moving / self_target / on_blocked / on_snapped) to change behaviour;
 ## rope physics never special-cases a pin type.
 
 const RADIUS: float = 26.0
@@ -13,6 +14,11 @@ var slot: Slot
 var held: bool = false
 ## Where the finger wants the pin. RopeWorld moves the pin toward it, limited by rope reach.
 var drag_target: Vector2 = Vector2.ZERO
+## The world this pin lives in (set by RopeWorld.add_rope), for queries like clearance().
+var world: RopeWorld
+## Where a self-moving pin wants to be this frame. RopeWorld moves it there like a held pin:
+## eased, at most RopeWorld.MAX_PIN_STEP per substep, and never further than its rope reaches.
+var self_target: Vector2 = Vector2.ZERO
 
 
 func can_grab() -> bool:
@@ -37,7 +43,24 @@ func on_release() -> void:
 	queue_redraw()
 
 
+## Called once per frame before the rope simulation steps.
 func physics_step(_delta: float) -> void:
+	pass
+
+
+## True while the pin moves on its own toward self_target (a falling weight, say). Never
+## true while held, gliding into a slot, or sitting in a slot.
+func is_self_moving() -> bool:
+	return false
+
+
+## Its rope was too taut to let the pin reach self_target this substep.
+func on_blocked() -> void:
+	pass
+
+
+## Level snapped it into a slot it reached on its own.
+func on_snapped() -> void:
 	pass
 
 

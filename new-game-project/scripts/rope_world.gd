@@ -188,6 +188,8 @@ func add_rope(rope: Rope, start_pin: Pin, end_pin: Pin) -> void:
 	end_pin.rope = rope
 	start_pin.color = rope.color
 	end_pin.color = rope.color
+	start_pin.world = self
+	end_pin.world = self
 	start_pin.position = rope.points[0]
 	end_pin.position = rope.points[rope.point_count() - 1]
 	rope.first = _pos.size()
@@ -334,46 +336,65 @@ func _set_height(rope: Rope, i: int, h: float) -> void:
 # --- Step ------------------------------------------------------------------
 
 func step(delta: float) -> void:
-	if asleep and held_pin == null and gliding_pin == null:
+	if asleep and held_pin == null and gliding_pin == null and not _any_self_moving():
 		last_step_usec = 0
 		return
 	var t0: int = Time.get_ticks_usec()
 	for pin in pins:
 		pin.physics_step(delta)
+	for m in _movers():
+		_wake_for(m.rope)
 	var damping: float = pow(DAMPING, 1.0 / float(SUBSTEPS))
 	_frame_pos = _pos.duplicate()
 	_build_candidates()
 	_wake_touched_ropes()
 	for _s in SUBSTEPS:
 		_build_contacts()
-		var mover: Pin = held_pin if held_pin != null else gliding_pin
-		if mover == null:
+		var movers: Array[Pin] = _movers()
+		if movers.is_empty():
 			_substep(damping)
 			continue
-		# Fixed length: if moving the pin would overstretch its rope, undo the substep and
-		# try a shorter move (half, then none). Whatever the rope is caught on still gets
-		# pushed, so a taut rope drags its tangle instead of stretching or cutting through.
-		var old_pin_pos: Vector2 = mover.position
-		var target: Vector2 = _pin_target(mover, mover.drag_target if mover == held_pin else _glide_target)
+		# Fixed length: if moving a pin would overstretch its rope, undo the substep and try
+		# a shorter move for that pin (half, then none). Whatever a rope is caught on still
+		# gets pushed, so a taut rope drags its tangle instead of stretching or cutting through.
+		var old_pos: PackedVector2Array = PackedVector2Array()
+		var targets: PackedVector2Array = PackedVector2Array()
+		var attempt: PackedInt32Array = PackedInt32Array()
+		for m in movers:
+			old_pos.append(m.position)
+			targets.append(_pin_target(m, _goal_of(m)))
+			attempt.append(0)
 		_saved_pos = _pos
 		_saved_prev = _prev
-		var blocked: bool = false
-		for attempt in 3:
-			mover.position = old_pin_pos.lerp(target, 1.0 - 0.5 * float(attempt))
+		var blocked: PackedByteArray = PackedByteArray()
+		blocked.resize(movers.size())
+		for _try in 3:
+			for k in movers.size():
+				movers[k].position = old_pos[k].lerp(targets[k], 1.0 - 0.5 * float(attempt[k]))
 			_substep(damping)
-			if _stretch(mover.rope) <= MAX_STRETCH:
-				break
-			if attempt == 2:
-				blocked = true
+			var retry: bool = false
+			for k in movers.size():
+				if _stretch(movers[k].rope) <= MAX_STRETCH:
+					continue
+				if attempt[k] == 2:
+					blocked[k] = 1
+				else:
+					attempt[k] += 1
+					retry = true
+			if not retry:
 				break
 			_pos = _saved_pos
 			_prev = _saved_prev
-		if mover == gliding_pin:
-			if mover.position.distance_to(_glide_target) < 0.5:
-				mover.position = _glide_target
-				gliding_pin = null
-			elif blocked:
-				_end_glide()
+		for k in movers.size():
+			var m: Pin = movers[k]
+			if m == gliding_pin:
+				if m.position.distance_to(_glide_target) < 0.5:
+					m.position = _glide_target
+					gliding_pin = null
+				elif blocked[k] == 1:
+					_end_glide()
+			elif m != held_pin and blocked[k] == 1:
+				m.on_blocked()
 	_build_masks()
 	_update_crossings()
 	_prune_tunnels()
@@ -505,7 +526,108 @@ func _solve_tethers() -> void:
 
 
 func _pin_is_moving(pin: Pin) -> bool:
-	return pin == held_pin or pin == gliding_pin
+	return pin == held_pin or pin == gliding_pin or pin.is_self_moving()
+
+
+## Pins moving this substep: the held one, one gliding into a slot, and self-moving ones.
+func _movers() -> Array[Pin]:
+	var out: Array[Pin] = []
+	if held_pin != null:
+		out.append(held_pin)
+	if gliding_pin != null and gliding_pin != held_pin:
+		out.append(gliding_pin)
+	for pin in pins:
+		if pin != held_pin and pin != gliding_pin and pin.is_self_moving():
+			out.append(pin)
+	return out
+
+
+func _any_self_moving() -> bool:
+	for pin in pins:
+		if pin != held_pin and pin != gliding_pin and pin.is_self_moving():
+			return true
+	return false
+
+
+func _goal_of(pin: Pin) -> Vector2:
+	if pin == held_pin:
+		return pin.drag_target
+	if pin == gliding_pin:
+		return _glide_target
+	return pin.self_target
+
+
+## How far `pin` could move along `dir` (unit) - up to `max_dist` - before touching a rope
+## or the board edge. Its own rope's last few segments next to it don't count, nor do
+## lifted ends. 0 if it already touches something that way.
+func clearance(pin: Pin, dir: Vector2, max_dist: float) -> float:
+	var limit: float = max_dist
+	# Board edge.
+	var edge: Rect2 = bounds.grow(-Pin.RADIUS)
+	for axis in 2:
+		if dir[axis] > 0.0001:
+			limit = minf(limit, (edge.end[axis] - pin.position[axis]) / dir[axis])
+		elif dir[axis] < -0.0001:
+			limit = minf(limit, (edge.position[axis] - pin.position[axis]) / dir[axis])
+	limit = maxf(limit, 0.0)
+	if not _pin_touches_rope_at(pin, pin.position + dir * limit):
+		return limit
+	if _pin_touches_rope_at(pin, pin.position + dir * 0.5):
+		return 0.0
+	var lo: float = 0.0
+	var hi: float = limit
+	for _i in 8:
+		var mid: float = (lo + hi) * 0.5
+		if _pin_touches_rope_at(pin, pin.position + dir * mid):
+			hi = mid
+		else:
+			lo = mid
+	return lo
+
+
+## True if a pin centred at `c` would touch any rope (see clearance()).
+func _pin_touches_rope_at(pin: Pin, c: Vector2) -> bool:
+	for rope in ropes:
+		var skip_from: int = rope.segment_count()
+		var skip_to: int = -1
+		if rope == pin.rope:
+			var skip: int = ceili((Pin.RADIUS + rope.thickness * 0.5 + COLLISION_MARGIN) / rope.segment_length) + 1
+			if rope.end_index_of(pin) == 0:
+				skip_from = 0
+				skip_to = skip
+			else:
+				skip_from = rope.segment_count() - 1 - skip
+				skip_to = rope.segment_count() - 1
+		var touch: float = Pin.RADIUS + rope.thickness * 0.5
+		for i in rope.segment_count():
+			if i >= skip_from and i <= skip_to:
+				continue
+			var p: int = rope.first + i
+			if _height[p] >= Rope.LIFT_HEIGHT or _height[p + 1] >= Rope.LIFT_HEIGHT:
+				continue
+			if Geometry2D.get_closest_point_to_segment(c, _pos[p], _pos[p + 1]).distance_squared_to(c) < touch * touch:
+				return true
+	return false
+
+
+## Pushes the rope points touching `pin` (other ropes only) by `push` - a weight pin's load
+## on the rope it rests on, say. Wakes those ropes.
+func press(pin: Pin, push: Vector2) -> void:
+	var reach: float = Pin.RADIUS + 4.0
+	for k in ropes.size():
+		var rope: Rope = ropes[k]
+		if rope == pin.rope:
+			continue
+		var touched: bool = false
+		for i in rope.point_count():
+			var p: int = rope.first + i
+			if _inv[p] == 0.0:
+				continue
+			if _pos[p].distance_squared_to(pin.position) < (reach + rope.thickness * 0.5) * (reach + rope.thickness * 0.5):
+				_pos[p] += push
+				touched = true
+		if touched:
+			_wake_rope(k)
 
 
 ## Bending: each joint may turn at most MAX_BEND_DEGREES. Measured as how far the middle
@@ -556,17 +678,15 @@ func _solve_bending(stiffness: float) -> void:
 
 
 func _update_sleep() -> void:
-	var moving: Rope = null
-	if held_pin != null:
-		moving = held_pin.rope
-	elif gliding_pin != null:
-		moving = gliding_pin.rope
+	var moving: Array[Rope] = []
+	for m in _movers():
+		moving.append(m.rope)
 	var all_asleep: bool = true
 	for k in ropes.size():
 		if _rope_awake[k] == 0:
 			continue
 		var rope: Rope = ropes[k]
-		if rope == moving or _rope_speed(rope) >= SLEEP_SPEED:
+		if moving.has(rope) or _rope_speed(rope) >= SLEEP_SPEED:
 			_rope_quiet[k] = 0
 		else:
 			_rope_quiet[k] += 1
@@ -613,7 +733,7 @@ func _sync_ropes() -> void:
 
 
 func is_settled() -> bool:
-	if held_pin != null or gliding_pin != null:
+	if held_pin != null or gliding_pin != null or _any_self_moving():
 		return false
 	return asleep or max_point_speed() < SETTLE_SPEED
 

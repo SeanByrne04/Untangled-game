@@ -39,7 +39,8 @@ Rules for working through this file are in CLAUDE.md ("Workflow"). In short: go 
   - Harder levels with free slot positions and varied rope lengths are moved to 4.1/4.4: the scramble tool's yield on free-slot recipes was too low (0 usable of ~250 seeds), so the generator needs a better scramble/solver. Levels 1-5 stay as tested, converted to v2.
 
 ## Phase 3 - Pin types
-- [ ] 3.1 Base `Pin` class with hooks (pin-types skill).
+- [x] 3.1 Base `Pin` class with hooks (pin-types skill).
+  - Added self-moving hooks (`is_self_moving`, `self_target`, `on_blocked`, `on_snapped`, `world`); RopeWorld moves any number of pins per substep, each limited by its rope's length; `clearance()` and `press()` queries for falling/resting pins; Level snaps a self-moving pin into a free slot it touches.
 - [ ] 3.2 Weight pin + its milestone test level.
 - [ ] 3.3 Balloon pin + milestone test level.
 - [ ] 3.4 Sticky pin + milestone test level.
