@@ -350,7 +350,15 @@ func _test_win() -> void:
 	# Red is only 450 long: walk it up one end at a time so each move is in reach.
 	_drag(_pin_near(Vector2(570, 600)), [Vector2(585, 300)] as Array[Vector2])
 	_drag(_pin_near(Vector2(150, 600)), [Vector2(285, 160)] as Array[Vector2])
-	_drag(_pin_near(Vector2(585, 300)), [Vector2(585, 160)] as Array[Vector2])
+	# Last pin: dropped short of the slot so it glides in. No win until the board settles.
+	var last: Pin = _pin_near(Vector2(585, 300))
+	world.grab(last)
+	for k in 30:
+		last.on_drag(Vector2(585, 300).lerp(Vector2(585, 200), float(k + 1) / 30.0))
+		world.step(DT)
+	level._held_touch = 0
+	level._drop_held()
+	_check(world.gliding_pin == last and not level.is_solved(), "no win while the last pin is still gliding into its slot")
 	_steps(240)
 	var in_slots: int = 0
 	for pin in world.pins:

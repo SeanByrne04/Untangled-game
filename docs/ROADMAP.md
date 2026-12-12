@@ -28,7 +28,8 @@ Rules for working through this file are in CLAUDE.md ("Workflow"). In short: go 
   - `LevelData` (scripts/level_data.gd) parses and validates; format documented in docs/levels.md. Slots are colour names spaced evenly; rope length `auto` = design rule.
 - [x] 2.2 Level loader; current prototype becomes `level_001`.
   - `Level.load_level(i)` reads `levels/level_NNN.json` in file-name order; slot rows built from the file; starting over/under set per crossing. Level number shown in the HUD. Export note: the Android preset must include `*.json` in its non-resource filter.
-- [ ] 2.3 Move counter (pin drops), Reset button, win check only when settled.
+- [x] 2.3 ~~Move counter (pin drops)~~ Count-up timer (replaces the move counter, Sean before Phase 2), Reset button, win check only when settled.
+  - Timer, Reset and the settled win check were built at GATE 1; this adds a test that a pin still gliding into its slot doesn't win.
 - [ ] 2.4 Level-complete screen: finish time, 1-3 stars vs the level's star times, Next / Replay.
 - [ ] 2.5 Five hand-made test levels with rising difficulty (2-4 ropes).
 - **GATE 2** - Sean plays levels 1-5.
