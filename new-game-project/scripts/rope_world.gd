@@ -223,6 +223,24 @@ func detect_initial_crossings() -> void:
 	_renderer.refresh()
 
 
+## Puts `over` on top at the crossing of `over` and `under` nearest `near` (within 120 px).
+## For laying out a level's starting over/under. Returns false if there is no such crossing.
+func set_crossing_top(over: Rope, under: Rope, near: Vector2) -> bool:
+	var best: Crossing = null
+	var best_d: float = 120.0
+	for c in crossings:
+		if (c.rope_a == over and c.rope_b == under) or (c.rope_a == under and c.rope_b == over):
+			var d: float = c.point.distance_to(near)
+			if d < best_d:
+				best_d = d
+				best = c
+	if best == null:
+		return false
+	best.top = over
+	_renderer.refresh()
+	return true
+
+
 func other_pin(pin: Pin) -> Pin:
 	return pin.rope.pin_end if pin == pin.rope.pin_start else pin.rope.pin_start
 

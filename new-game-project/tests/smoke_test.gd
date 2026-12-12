@@ -30,6 +30,7 @@ func _process(_delta: float) -> bool:
 
 func _run() -> void:
 	_test_level_format()
+	_test_level_files()
 	_test_default_level()
 	_test_taps()
 	_test_taut()
@@ -74,6 +75,31 @@ func _test_level_format() -> void:
 	bad["slots"]["top"] = ["red"]
 	bad["crossings"] = [{"over": 0, "under": 0, "at": [0, 0]}]
 	_check(LevelData.from_dict(bad).errors.size() >= 4, "bad star times, colours, missing slots and crossings are reported (%s)" % ", ".join(LevelData.from_dict(bad).errors))
+
+
+func _test_level_files() -> void:
+	print("Level files")
+	var paths: PackedStringArray = Level.level_paths()
+	_check(paths.size() >= 1 and paths[0].ends_with("level_001.json"), "levels found, level_001 first (%d)" % paths.size())
+	for k in paths.size():
+		var data: LevelData = LevelData.from_file(paths[k])
+		_check(data.is_valid(), "%s is valid %s" % [paths[k].get_file(), ", ".join(data.errors)])
+		if not data.is_valid():
+			continue
+		_check(level.load_level(k), "%s loads" % paths[k].get_file())
+		_steps(30)
+		_check(level.world.crossings.size() >= data.crossings.size(), "%s starts tangled (%d crossings)" % [paths[k].get_file(), level.world.crossings.size()])
+		for c in data.crossings:
+			var found: bool = false
+			for x in level.world.crossings:
+				if x.top == level.world.ropes[c["over"]] and x.bottom() == level.world.ropes[c["under"]] and x.point.distance_to(c["at"]) < 120.0:
+					found = true
+			_check(found, "%s: rope %d over rope %d near %s" % [paths[k].get_file(), c["over"], c["under"], c["at"]])
+		_check(not level.is_solved(), "%s isn't already solved" % paths[k].get_file())
+	level.load_level(0)
+	var tops: String = _crossing_top_names()
+	level.build_level()
+	_check(_crossing_top_names() == tops, "Reset restores the file's over/under (%s)" % tops)
 
 
 func _check(cond: bool, msg: String) -> void:
@@ -132,8 +158,15 @@ func _drag(pin: Pin, waypoints: Array[Vector2]) -> float:
 func _crossing_top_names() -> String:
 	var names: PackedStringArray = PackedStringArray()
 	for c in level.world.crossings:
-		names.append("red" if c.top.color == RED else "blue")
+		names.append(_color_name(c.top.color))
 	return ",".join(names)
+
+
+func _color_name(color: Color) -> String:
+	for name in LevelData.COLORS:
+		if LevelData.COLORS[name] == color:
+			return name
+	return color.to_html()
 
 
 func _single_crossing_specs() -> Array[Dictionary]:
@@ -147,7 +180,7 @@ func _single_crossing_specs() -> Array[Dictionary]:
 
 func _test_default_level() -> void:
 	print("Default level")
-	level.build_from_specs(Level.default_specs())
+	level.load_level(0)
 	level.set_physics_process(false)
 	var world: RopeWorld = level.world
 	var red: Rope = world.ropes[0]
@@ -163,7 +196,7 @@ func _test_default_level() -> void:
 	_check(world.is_settled(), "board settles (max v %.3f)" % world.max_point_speed())
 	_check(not level.is_solved(), "not solved at start")
 	for rope in world.ropes:
-		var want: float = Level.top_to_bottom_length(rope.color)
+		var want: float = level.rope_length_for(rope.color)
 		_check(want >= (Level.BOTTOM_SLOT_Y - Level.TOP_SLOT_Y) * Level.ROPE_SLACK - 1.0 and absf(rope.rest_length - want) < 12.0,
 			"rope just reaches from a top slot to a bottom slot of its colour (%.0f, want ~%.0f)" % [rope.rest_length, want])
 
@@ -182,7 +215,7 @@ func _test_default_level() -> void:
 
 func _test_taps() -> void:
 	print("Taps do nothing")
-	level.build_from_specs(Level.default_specs())
+	level.load_level(0)
 	level.set_physics_process(false)
 	var world: RopeWorld = level.world
 	_steps(30)
@@ -215,7 +248,7 @@ func _test_taps() -> void:
 
 func _test_taut() -> void:
 	print("Fixed length")
-	level.build_from_specs(Level.default_specs())
+	level.load_level(0)
 	level.set_physics_process(false)
 	var world: RopeWorld = level.world
 	var red: Rope = world.ropes[0]
@@ -330,7 +363,8 @@ func _test_win() -> void:
 	level.timer_started = true
 	level._physics_process(DT)
 	_check(level.won and absf(level.elapsed - 75.0) < 0.001, "the timer stops on the win (%.2f s)" % level.elapsed)
-	_check(Level.stars_for(30.0) == 3 and Level.stars_for(75.0) == 2 and Level.stars_for(600.0) == 1,
+	var times: Array[float] = [60.0, 120.0]
+	_check(Level.stars_for(30.0, times) == 3 and Level.stars_for(75.0, times) == 2 and Level.stars_for(600.0, times) == 1,
 		"stars from time: 3 fast, 2 medium, at least 1 always")
 	level.build_level()
 	_check(level.elapsed == 0.0 and not level.timer_started and world.crossings.size() == 1, "Reset restores this layout and zeroes the timer")
@@ -338,7 +372,7 @@ func _test_win() -> void:
 
 func _test_level_one_solvable() -> void:
 	print("Level 1 is solvable")
-	level.build_from_specs(Level.default_specs())
+	level.load_level(0)
 	level.set_physics_process(false)
 	var world: RopeWorld = level.world
 	_steps(30)
@@ -358,12 +392,12 @@ func _test_level_one_solvable() -> void:
 	_check(world.crossings.is_empty(), "red's upper end slides off blue (%d left)" % world.crossings.size())
 	var y0: float = Level.TOP_SLOT_Y
 	var y1: float = Level.BOTTOM_SLOT_Y
-	_drag(blue.pin_start, [Vector2(Level.SLOT_XS[0], y0)] as Array[Vector2])
-	_drag(blue.pin_end, [Vector2(Level.SLOT_XS[0], y1)] as Array[Vector2])
-	_drag(red.pin_start, [Vector2(Level.SLOT_XS[1], y0)] as Array[Vector2])
-	_drag(red.pin_end, [Vector2(Level.SLOT_XS[2], y1)] as Array[Vector2])
-	_drag(green.pin_end, [Vector2(Level.SLOT_XS[2], y0)] as Array[Vector2])
-	_drag(green.pin_start, [Vector2(Level.SLOT_XS[3], y1)] as Array[Vector2])
+	_drag(blue.pin_start, [Vector2(Level.slot_xs(4)[0], y0)] as Array[Vector2])
+	_drag(blue.pin_end, [Vector2(Level.slot_xs(4)[0], y1)] as Array[Vector2])
+	_drag(red.pin_start, [Vector2(Level.slot_xs(4)[1], y0)] as Array[Vector2])
+	_drag(red.pin_end, [Vector2(Level.slot_xs(4)[2], y1)] as Array[Vector2])
+	_drag(green.pin_end, [Vector2(Level.slot_xs(4)[2], y0)] as Array[Vector2])
+	_drag(green.pin_start, [Vector2(Level.slot_xs(4)[3], y1)] as Array[Vector2])
 	_steps(240)
 	var in_slots: int = 0
 	for pin in world.pins:
@@ -393,7 +427,7 @@ func _test_pins_block_ropes() -> void:
 
 func _test_fast_drags_no_passthrough() -> void:
 	print("Fast drags never push a rope through another")
-	level.build_from_specs(Level.default_specs())
+	level.load_level(0)
 	level.set_physics_process(false)
 	var world: RopeWorld = level.world
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -439,7 +473,7 @@ func _max_bend_degrees() -> float:
 
 func _test_smooth() -> void:
 	print("Smoothness")
-	level.build_from_specs(Level.default_specs())
+	level.load_level(0)
 	level.set_physics_process(false)
 	var world: RopeWorld = level.world
 	_steps(60)

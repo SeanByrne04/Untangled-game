@@ -1,7 +1,7 @@
 class_name Level
 extends Node2D
-## Phase 1 prototype level: two ropes, four standard pins, top and bottom slot rows.
-## Handles touch input, slot snapping, move count, Reset and the win check.
+## The play screen. Loads a level file (levels/level_NNN.json, see docs/levels.md) and
+## handles touch input, slot snapping, the timer, Reset and the win check.
 ## Layout (portrait 720x1280): HUD strip, top slots, play area, bottom slots,
 ## and an empty strip at the bottom reserved for the banner (never covered by play).
 
@@ -10,20 +10,18 @@ const HUD_HEIGHT: float = 90.0
 const BANNER_RESERVE: float = 110.0
 const TOP_SLOT_Y: float = 160.0
 const BOTTOM_SLOT_Y: float = 1060.0
-const SLOT_XS: Array[float] = [135.0, 285.0, 435.0, 585.0]
+## Slot spacing (px) when a row has 4 or fewer slots; rows are centred on the board.
+const SLOT_SPACING: float = 150.0
+const SLOT_MARGIN: float = 60.0
+const LEVELS_DIR: String = "res://levels/"
 ## Target rope segment length (px). Short segments keep ropes smooth (rope-physics skill).
 const SEGMENT_LENGTH: float = 10.0
 const ROPE_THICKNESS: float = 20.0
 ## A rope is just long enough to reach from a top slot to a bottom slot of its colour
 ## (the shortest such pair), times this for a little slack.
 const ROPE_SLACK: float = 1.05
-## Slot colours, left to right. In the solved board the ropes run side by side:
-## blue, red, green.
-const TOP_COLORS: Array[Color] = [BLUE, RED, GREEN, RED]
-const BOTTOM_COLORS: Array[Color] = [BLUE, BLUE, RED, GREEN]
-## Level 1 star times (seconds): 3 stars at or under the first, 2 at or under the second,
-## otherwise 1. Phase 2 moves these into each level's file.
-const STAR_TIMES: Array[float] = [60.0, 120.0]
+## Star times (seconds) for layouts that aren't loaded from a file (tests, stress layout).
+const DEFAULT_STAR_TIMES: Array[float] = [60.0, 120.0]
 ## A touch only grabs a pin after the finger travels this far (px). Taps do nothing.
 const DRAG_THRESHOLD: float = 10.0
 
@@ -35,6 +33,12 @@ const BOARD: Color = Color("#f6f5f2")
 var world: RopeWorld
 var overlay: DebugOverlay
 var slots: Array[Slot] = []
+## Index into level_paths() of the level being played, and its data (null for a layout
+## built straight from specs).
+var level_index: int = 0
+var data: LevelData
+## [3-star, 2-star] finish times of the current level.
+var star_times: Array[float] = DEFAULT_STAR_TIMES.duplicate()
 ## Count-up timer (seconds). Starts on the first real drag, stops on the win. It never
 ## fails a level; it only decides the optional stars.
 var elapsed: float = 0.0
@@ -43,6 +47,8 @@ var won: bool = false
 
 var _slot_layer: Node2D
 var _specs: Array[Dictionary] = []
+var _crossing_tops: Array[Dictionary] = []
+var _level_label: Label
 var _stress: bool = false
 var _held_touch: int = -1
 ## Pin under the finger that hasn't passed the drag threshold yet.
@@ -65,8 +71,7 @@ func _ready() -> void:
 	overlay.level = self
 	add_child(overlay)
 	_build_hud()
-	_build_slots()
-	build_level()
+	load_level(0)
 
 
 func _draw() -> void:
@@ -75,10 +80,17 @@ func _draw() -> void:
 	draw_rect(Rect2(0.0, VIEW_SIZE.y - BANNER_RESERVE, VIEW_SIZE.x, BANNER_RESERVE), Color(0, 0, 0, 0.04))
 
 
-func _build_slots() -> void:
-	for k in SLOT_XS.size():
-		_add_slot(Vector2(SLOT_XS[k], TOP_SLOT_Y), TOP_COLORS[k], true)
-		_add_slot(Vector2(SLOT_XS[k], BOTTOM_SLOT_Y), BOTTOM_COLORS[k], false)
+## Replaces the slot rows: colours left to right.
+func build_slots(top: Array[Color], bottom: Array[Color]) -> void:
+	for slot in slots:
+		slot.queue_free()
+	slots.clear()
+	var top_xs: Array[float] = slot_xs(top.size())
+	var bottom_xs: Array[float] = slot_xs(bottom.size())
+	for k in top.size():
+		_add_slot(Vector2(top_xs[k], TOP_SLOT_Y), top[k], true)
+	for k in bottom.size():
+		_add_slot(Vector2(bottom_xs[k], BOTTOM_SLOT_Y), bottom[k], false)
 
 
 func _add_slot(pos: Vector2, color: Color, is_top: bool) -> void:
@@ -90,43 +102,39 @@ func _add_slot(pos: Vector2, color: Color, is_top: bool) -> void:
 	slots.append(slot)
 
 
-## The starting tangle. Red is a U; blue zig-zags through it, so they cross twice:
-## red on top at the upper crossing, blue on top at the lower one. Green zig-zags down the
-## right side and its end dips into red's U, lying over red's right side. Each rope is scaled to top_to_bottom_length() of its colour.
-static func default_specs() -> Array[Dictionary]:
-	return [
-		{
-			"color": RED,
-			"path": PackedVector2Array([Vector2(170, 470), Vector2(560, 470), Vector2(560, 800), Vector2(170, 800)]),
-			"length": top_to_bottom_length(RED),
-			# First half sits above blue, second half below.
-			"height": 2.0, "height_from": 0.5, "height_after": 0.0,
-		},
-		{
-			"color": BLUE,
-			"path": PackedVector2Array([Vector2(290, 330), Vector2(450, 590), Vector2(280, 720), Vector2(450, 910), Vector2(330, 990)]),
-			"length": top_to_bottom_length(BLUE),
-			"height": 1.0,
-		},
-		{
-			"color": GREEN,
-			"path": PackedVector2Array([Vector2(500, 720), Vector2(640, 690), Vector2(700, 580), Vector2(570, 480), Vector2(700, 380), Vector2(570, 280), Vector2(690, 210)]),
-			"length": top_to_bottom_length(GREEN),
-			"height": 3.0,
-		},
-	]
+## X positions of `n` slots in a row, centred, SLOT_SPACING apart (closer if they don't fit).
+static func slot_xs(n: int) -> Array[float]:
+	var xs: Array[float] = []
+	if n <= 0:
+		return xs
+	var spacing: float = SLOT_SPACING if n <= 1 else minf(SLOT_SPACING, (VIEW_SIZE.x - 2.0 * SLOT_MARGIN) / float(n - 1))
+	var left: float = VIEW_SIZE.x * 0.5 - spacing * float(n - 1) * 0.5
+	for k in n:
+		xs.append(left + spacing * float(k))
+	return xs
 
 
 ## Shortest distance from a top slot to a bottom slot of `color`, times ROPE_SLACK.
-static func top_to_bottom_length(color: Color) -> float:
+static func top_to_bottom_length(color: Color, top: Array[Color], bottom: Array[Color]) -> float:
+	var top_xs: Array[float] = slot_xs(top.size())
+	var bottom_xs: Array[float] = slot_xs(bottom.size())
 	var best: float = INF
-	for i in SLOT_XS.size():
-		if TOP_COLORS[i] != color:
+	for i in top.size():
+		if top[i] != color:
 			continue
-		for j in SLOT_XS.size():
-			if BOTTOM_COLORS[j] == color:
-				best = minf(best, Vector2(SLOT_XS[i], TOP_SLOT_Y).distance_to(Vector2(SLOT_XS[j], BOTTOM_SLOT_Y)))
+		for j in bottom.size():
+			if bottom[j] == color:
+				best = minf(best, Vector2(top_xs[i], TOP_SLOT_Y).distance_to(Vector2(bottom_xs[j], BOTTOM_SLOT_Y)))
 	return best * ROPE_SLACK
+
+
+## top_to_bottom_length() for the slots on the board now.
+func rope_length_for(color: Color) -> float:
+	var top: Array[Color] = []
+	var bottom: Array[Color] = []
+	for slot in slots:
+		(top if slot.is_top else bottom).append(slot.color)
+	return top_to_bottom_length(color, top, bottom)
 
 
 ## `path` scaled about its centre so its length is `length`.
@@ -142,6 +150,71 @@ static func fit_path(path: PackedVector2Array, length: float) -> PackedVector2Ar
 	for point in path:
 		out.append(centre + (point - centre) * (length / total))
 	return out
+
+
+# --- Level files -----------------------------------------------------------
+
+## Level files in play order (file-name order).
+static func level_paths() -> PackedStringArray:
+	var paths: PackedStringArray = PackedStringArray()
+	for file in DirAccess.get_files_at(LEVELS_DIR):
+		if file.begins_with("level_") and file.ends_with(".json"):
+			paths.append(LEVELS_DIR + file)
+	paths.sort()
+	return paths
+
+
+static func level_count() -> int:
+	return level_paths().size()
+
+
+static func make_pin(type: String) -> Pin:
+	match type:
+		_:
+			return StandardPin.new()
+
+
+## Loads and lays out level `index` (0-based). Returns false (and leaves the board as it
+## was) if the file is missing or has errors.
+func load_level(index: int) -> bool:
+	var paths: PackedStringArray = level_paths()
+	if index < 0 or index >= paths.size():
+		push_error("no level %d (%d level files)" % [index, paths.size()])
+		return false
+	var loaded: LevelData = LevelData.from_file(paths[index])
+	if not loaded.is_valid():
+		push_error("%s: %s" % [paths[index], "; ".join(loaded.errors)])
+		return false
+	level_index = index
+	_stress = false
+	apply_level_data(loaded)
+	return true
+
+
+## Lays out a parsed level: slots, ropes, starting crossings and star times.
+func apply_level_data(level_data: LevelData) -> void:
+	data = level_data
+	var top: Array[Color] = []
+	var bottom: Array[Color] = []
+	for name in level_data.top_slots:
+		top.append(LevelData.COLORS[name])
+	for name in level_data.bottom_slots:
+		bottom.append(LevelData.COLORS[name])
+	build_slots(top, bottom)
+	var specs: Array[Dictionary] = []
+	for r in level_data.ropes:
+		var color: Color = LevelData.COLORS[r["color"]]
+		var length: float = r["length"]
+		specs.append({
+			"color": color,
+			"path": r["path"],
+			"length": top_to_bottom_length(color, top, bottom) if length <= 0.0 else length,
+			"pins": r["pins"],
+			"height": 1.0,
+		})
+	build_from_specs(specs, level_data.crossings)
+	star_times = level_data.star_times.duplicate()
+	_level_label.text = "Level %d" % (level_index + 1)
 
 
 ## Debug stress layout (performance check, roadmap 1.6): three wavy horizontal ropes woven
@@ -170,21 +243,25 @@ func toggle_stress_layout() -> void:
 	if not OS.is_debug_build():
 		return
 	_stress = not _stress
-	build_from_specs(stress_specs() if _stress else default_specs())
+	if _stress:
+		build_from_specs(stress_specs())
+	else:
+		load_level(level_index)
 
 
 ## (Re)builds the current layout (Reset).
 func build_level() -> void:
-	if _specs.is_empty():
-		_specs = default_specs()
-	build_from_specs(_specs)
+	build_from_specs(_specs, _crossing_tops)
 
 
-## Lays out ropes from specs: {color, path, length?, height?, height_from?, height_after?}.
-## Rope length = path length, or `length` with the path scaled to fit. Heights only decide the starting over/under at each
-## crossing; after that the crossing list is the truth.
-func build_from_specs(specs: Array[Dictionary]) -> void:
+## Lays out ropes from specs: {color, path, length?, pins?, height?, height_from?, height_after?}.
+## Rope length = path length, or `length` with the path scaled to fit. Heights decide the
+## starting over/under at each crossing (ties: the later rope is on top), then
+## `crossing_tops` ({over, under, at} - rope indices and a point) overrides the crossing of
+## those two ropes nearest `at`. After that the crossing list is the truth.
+func build_from_specs(specs: Array[Dictionary], crossing_tops: Array[Dictionary] = []) -> void:
 	_specs = specs
+	_crossing_tops = crossing_tops
 	world.clear()
 	for slot in slots:
 		slot.occupant = null
@@ -206,8 +283,14 @@ func build_from_specs(specs: Array[Dictionary]) -> void:
 			var t: float = float(i) / float(rope.point_count() - 1)
 			rope.heights[i] = h_after if t >= split else h
 		rope.base_height = float(k)
-		world.add_rope(rope, StandardPin.new(), StandardPin.new())
+		var pins: PackedStringArray = spec.get("pins", PackedStringArray(["standard", "standard"]))
+		world.add_rope(rope, make_pin(pins[0]), make_pin(pins[1]))
 	world.detect_initial_crossings()
+	for c in crossing_tops:
+		var over: Rope = world.ropes[c["over"]]
+		var under: Rope = world.ropes[c["under"]]
+		if not world.set_crossing_top(over, under, c["at"]):
+			push_warning("no crossing of rope %d and rope %d near %s" % [c["over"], c["under"], c["at"]])
 	_update_hud()
 	queue_redraw()
 
@@ -229,12 +312,12 @@ func tick_timer(delta: float) -> void:
 		_update_timer_label()
 
 
-## Stars for a finish time: 3 at or under STAR_TIMES[0], 2 at or under STAR_TIMES[1],
-## otherwise 1. Every win earns at least one star.
-static func stars_for(seconds: float) -> int:
-	if seconds <= STAR_TIMES[0]:
+## Stars for a finish time: 3 at or under times[0], 2 at or under times[1], otherwise 1.
+## Every win earns at least one star.
+static func stars_for(seconds: float, times: Array[float]) -> int:
+	if seconds <= times[0]:
 		return 3
-	if seconds <= STAR_TIMES[1]:
+	if seconds <= times[1]:
 		return 2
 	return 1
 
@@ -360,6 +443,14 @@ func _build_hud() -> void:
 	reset.pressed.connect(build_level)
 	layer.add_child(reset)
 
+	_level_label = Label.new()
+	_level_label.position = Vector2(0, 18)
+	_level_label.size = Vector2(VIEW_SIZE.x, 50)
+	_level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_level_label.add_theme_font_size_override("font_size", 32)
+	_level_label.add_theme_color_override("font_color", Color("#555555"))
+	layer.add_child(_level_label)
+
 	_win_label = Label.new()
 	_win_label.position = Vector2(0, 580)
 	_win_label.size = Vector2(VIEW_SIZE.x, 80)
@@ -385,5 +476,5 @@ func _update_hud() -> void:
 	_update_timer_label()
 	_win_label.text = "Solved in %s!" % format_time(elapsed) if won else ""
 	_win_label.visible = won
-	_stars.earned = stars_for(elapsed) if won else 0
+	_stars.earned = stars_for(elapsed, star_times) if won else 0
 	_stars.visible = won

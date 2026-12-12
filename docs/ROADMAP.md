@@ -26,7 +26,8 @@ Rules for working through this file are in CLAUDE.md ("Workflow"). In short: go 
 ## Phase 2 - Levels and win flow
 - [x] 2.1 Level file format (JSON in `new-game-project/levels/`): ropes (colour, length, start path, pin types), slots, initial crossings (over/under), star times (3-star and 2-star finish times), seed, `hand_edited` flag.
   - `LevelData` (scripts/level_data.gd) parses and validates; format documented in docs/levels.md. Slots are colour names spaced evenly; rope length `auto` = design rule.
-- [ ] 2.2 Level loader; current prototype becomes `level_001`.
+- [x] 2.2 Level loader; current prototype becomes `level_001`.
+  - `Level.load_level(i)` reads `levels/level_NNN.json` in file-name order; slot rows built from the file; starting over/under set per crossing. Level number shown in the HUD. Export note: the Android preset must include `*.json` in its non-resource filter.
 - [ ] 2.3 Move counter (pin drops), Reset button, win check only when settled.
 - [ ] 2.4 Level-complete screen: finish time, 1-3 stars vs the level's star times, Next / Replay.
 - [ ] 2.5 Five hand-made test levels with rising difficulty (2-4 ropes).
