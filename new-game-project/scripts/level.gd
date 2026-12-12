@@ -27,6 +27,7 @@ var moves: int = 0
 var won: bool = false
 
 var _slot_layer: Node2D
+var _specs: Array[Dictionary] = []
 var _held_touch: int = -1
 ## Pin under the finger that hasn't passed the drag threshold yet.
 var _pending_pin: Pin
@@ -74,9 +75,36 @@ func _add_slot(pos: Vector2, color: Color, is_top: bool) -> void:
 	slots.append(slot)
 
 
-## (Re)builds the starting tangle. Red is a U; blue zig-zags through it, so they
-## cross twice: red on top at the upper crossing, blue on top at the lower one.
+## The starting tangle. Red is a U; blue zig-zags through it, so they cross twice:
+## red on top at the upper crossing, blue on top at the lower one.
+static func default_specs() -> Array[Dictionary]:
+	return [
+		{
+			"color": RED,
+			"path": PackedVector2Array([Vector2(170, 470), Vector2(560, 470), Vector2(560, 800), Vector2(170, 800)]),
+			# First half sits above blue, second half below.
+			"height": 2.0, "height_from": 0.5, "height_after": 0.0,
+		},
+		{
+			"color": BLUE,
+			"path": PackedVector2Array([Vector2(290, 330), Vector2(450, 590), Vector2(280, 720), Vector2(450, 910), Vector2(330, 990)]),
+			"height": 1.0,
+		},
+	]
+
+
+## (Re)builds the current layout (Reset).
 func build_level() -> void:
+	if _specs.is_empty():
+		_specs = default_specs()
+	build_from_specs(_specs)
+
+
+## Lays out ropes from specs: {color, path, height?, height_from?, height_after?}.
+## Rope length = path length. Heights only decide the starting over/under at each
+## crossing; after that the crossing list is the truth.
+func build_from_specs(specs: Array[Dictionary]) -> void:
+	_specs = specs
 	world.clear()
 	for slot in slots:
 		slot.occupant = null
@@ -84,21 +112,17 @@ func build_level() -> void:
 	won = false
 	_held_touch = -1
 	_pending_pin = null
-
-	var red_path: PackedVector2Array = PackedVector2Array([
-		Vector2(170, 470), Vector2(560, 470), Vector2(560, 800), Vector2(170, 800)])
-	var blue_path: PackedVector2Array = PackedVector2Array([
-		Vector2(290, 330), Vector2(450, 590), Vector2(280, 720), Vector2(450, 910), Vector2(330, 990)])
-	var red: Rope = Rope.along_path(RED, red_path, ROPE_POINTS, ROPE_THICKNESS)
-	var blue: Rope = Rope.along_path(BLUE, blue_path, ROPE_POINTS, ROPE_THICKNESS)
-	# Heights only decide the starting over/under; after that the crossing list is the truth.
-	for i in red.point_count():
-		red.heights[i] = 2.0 if i < red.point_count() / 2 else 0.0
-		blue.heights[i] = 1.0
-	red.base_height = 1.0
-	blue.base_height = 2.0
-	world.add_rope(red, StandardPin.new(), StandardPin.new())
-	world.add_rope(blue, StandardPin.new(), StandardPin.new())
+	for k in specs.size():
+		var spec: Dictionary = specs[k]
+		var rope: Rope = Rope.along_path(spec["color"], spec["path"], ROPE_POINTS, ROPE_THICKNESS)
+		var h: float = spec.get("height", 1.0)
+		var split: float = spec.get("height_from", 2.0)
+		var h_after: float = spec.get("height_after", h)
+		for i in rope.point_count():
+			var t: float = float(i) / float(rope.point_count() - 1)
+			rope.heights[i] = h_after if t >= split else h
+		rope.base_height = float(k)
+		world.add_rope(rope, StandardPin.new(), StandardPin.new())
 	world.detect_initial_crossings()
 	_update_hud()
 	queue_redraw()
@@ -111,10 +135,11 @@ func _physics_process(delta: float) -> void:
 		_update_hud()
 
 
-## Win: every pin in a slot of its colour (top or bottom) and no ropes cross.
+## Win: every pin in a slot of its colour (top or bottom) and no ropes cross
+## (including a slack loop still sliding out under a rope).
 ## Only checked once the board has settled, so a rope passing through doesn't flicker a win.
 func is_solved() -> bool:
-	if not world.crossings.is_empty():
+	if not world.crossings.is_empty() or not world.under_passes.is_empty():
 		return false
 	for pin in world.pins:
 		if not pin.is_in_matching_slot():

@@ -1,21 +1,25 @@
 class_name RopeWorld
 extends Node2D
 ## Rope simulation and rope rendering. Verlet ropes with fixed length,
-## rope-rope collision, explicit crossings with over/under, and the lift rule.
+## rope-rope collision and persistent crossings with over/under.
+## Crossings never flip. Only the held pin travels over ropes; a crossing it makes
+## has the dragged rope on top. A crossing is removed only when it slides off a rope end,
+## or when the held end is threaded back under the rope it was trapped under (UnderPass).
 ## See .claude/skills/rope-physics/SKILL.md.
 
 const ITERATIONS: int = 10
 const DAMPING: float = 0.98
-## Fraction of a rope (from the held end) that is lifted while its pin is held.
-const LIFT_FRACTION: float = 0.3
+## Points lifted at the held end (the pin's point and its neighbour), so the pin
+## and the 1-2 segments touching it can pass over other ropes.
+const LIFT_POINTS: int = 2
 ## The held pin can't pull its rope longer than this (rope pulls taut instead).
 const MAX_STRETCH: float = 1.04
 ## Max distance a held pin moves per physics step (px). Keeps the solver stable on fast flicks.
 const MAX_PIN_STEP: float = 45.0
-## A crossing may slide this many segments per step and still be the same crossing.
-const CROSSING_TRACK_RANGE: int = 2
-## Segments this close (in index) to a crossing don't collide - they're meant to overlap there.
-const COLLISION_SKIP_RANGE: int = 2
+## A crossing may slide this many segments per step (beyond the overlap zone) and stay the same crossing.
+const CROSSING_TRACK_EXTRA: int = 2
+## How hard a crossing pulls two ropes back together if they start to separate mid-rope.
+const CROSSING_STIFFNESS: float = 1.0
 ## How much a top rope is carried along when the rope under it moves (0..1).
 const CROSSING_FRICTION: float = 0.5
 const COLLISION_STIFFNESS: float = 0.8
@@ -25,11 +29,12 @@ const SETTLE_SPEED: float = 0.25
 var ropes: Array[Rope] = []
 var pins: Array[Pin] = []
 var crossings: Array[Crossing] = []
+## Slack loops sliding out under a rope after a threaded pull (see UnderPass).
+var under_passes: Array[UnderPass] = []
 ## Area every rope point and pin is kept inside.
 var bounds: Rect2 = Rect2(0, 0, 720, 1280)
 var held_pin: Pin
 
-var _top_counter: float = 10.0
 # Reused per-step buffers (avoid per-frame allocation).
 var _hit_i: PackedInt32Array = PackedInt32Array()
 var _hit_j: PackedInt32Array = PackedInt32Array()
@@ -48,8 +53,8 @@ func clear() -> void:
 	ropes.clear()
 	pins.clear()
 	crossings.clear()
+	under_passes.clear()
 	held_pin = null
-	_top_counter = 10.0
 
 
 func add_rope(rope: Rope, start_pin: Pin, end_pin: Pin) -> void:
@@ -86,14 +91,13 @@ func grab(pin: Pin) -> void:
 		return
 	held_pin = pin
 	pin.on_grab()
+	# Only the pin's end is lifted. Existing crossings and draw order stay as they are.
 	var rope: Rope = pin.rope
-	var lift_count: int = _lift_point_count(rope)
 	var from_start: bool = rope.end_index_of(pin) == 0
 	var last: int = rope.point_count() - 1
-	for k in lift_count:
+	for k in mini(LIFT_POINTS, rope.point_count()):
 		var idx: int = k if from_start else last - k
 		rope.heights[idx] = Rope.LIFT_HEIGHT
-	# Existing crossings keep their over/under order and the rope keeps its draw order.
 
 
 func release() -> void:
@@ -102,17 +106,12 @@ func release() -> void:
 		return
 	held_pin = null
 	pin.on_release()
-	# Lay the lifted part down on top of everything.
-	_top_counter += 1.0
+	# Put the end back down. Crossings it made while lifted keep it on top.
 	var rope: Rope = pin.rope
 	for i in rope.point_count():
 		if rope.is_lifted(i):
-			rope.heights[i] = _top_counter
+			rope.heights[i] = rope.base_height
 	pin.queue_redraw()
-
-
-func _lift_point_count(rope: Rope) -> int:
-	return maxi(2, int(round(rope.point_count() * LIFT_FRACTION)))
 
 
 # --- Step ------------------------------------------------------------------
@@ -120,11 +119,28 @@ func _lift_point_count(rope: Rope) -> int:
 func step(delta: float) -> void:
 	for pin in pins:
 		pin.physics_step(delta)
-	var old_pin_pos: Vector2 = Vector2.ZERO
-	if held_pin != null:
-		old_pin_pos = held_pin.position
-		_move_held_pin()
+	if held_pin == null:
+		_simulate()
+	else:
+		# Fixed length: if moving the pin would overstretch its rope, undo the step and try a
+		# shorter move (half, then none). Whatever the rope is caught on still gets pushed,
+		# so a taut rope drags its tangle instead of stretching or cutting through it.
+		var old_pin_pos: Vector2 = held_pin.position
+		for rope in ropes:
+			rope.save_state()
+		var target: Vector2 = _held_pin_target()
+		for attempt in 3:
+			held_pin.position = old_pin_pos.lerp(target, 1.0 - 0.5 * float(attempt))
+			_simulate()
+			if attempt == 2 or held_pin.rope.stretch_ratio() <= MAX_STRETCH:
+				break
+			for rope in ropes:
+				rope.restore_state()
+	_update_crossings()
+	queue_redraw()
 
+
+func _simulate() -> void:
 	_store_friction_midpoints()
 	for rope in ropes:
 		rope.integrate(DAMPING)
@@ -133,32 +149,24 @@ func step(delta: float) -> void:
 			rope.apply_distance_constraints()
 			rope.apply_pin_constraints()
 		_solve_collisions()
+		_enforce_crossings()
 		_clamp_to_bounds()
 	for rope in ropes:
 		rope.apply_pin_constraints()
 	_apply_crossing_friction()
 
-	# Fixed length: if the finger pulled the rope past its length, the pin stays put.
-	# The solve above has still pushed whatever the rope is caught on, so a taut
-	# rope drags its tangle along instead of stretching.
-	if held_pin != null and held_pin.rope.stretch_ratio() > MAX_STRETCH:
-		held_pin.position = old_pin_pos
-		held_pin.rope.apply_pin_constraints()
 
-	_update_crossings()
-	queue_redraw()
-
-
-func _move_held_pin() -> void:
+## Where the held pin moves this step: toward the finger, limited per step, never farther
+## from its other pin than the rope is long, and inside the board.
+func _held_pin_target() -> Vector2:
 	var pin: Pin = held_pin
 	var target: Vector2 = pin.position + (pin.drag_target - pin.position).limit_length(MAX_PIN_STEP)
-	# Can never be farther from the other pin than the rope is long.
 	var anchor: Vector2 = other_pin(pin).position
 	var reach: float = pin.rope.rest_length * 0.995
 	var off: Vector2 = target - anchor
 	if off.length() > reach:
 		target = anchor + off.normalized() * reach
-	pin.position = _clamp_point(target, 0.0)
+	return _clamp_point(target, 0.0)
 
 
 func is_settled() -> bool:
@@ -204,6 +212,7 @@ func _solve_collisions() -> void:
 func _collide_pair(a: Rope, b: Rope) -> void:
 	var min_d: float = (a.thickness + b.thickness) * 0.5
 	var reach: float = min_d + a.segment_length + b.segment_length
+	var skip: int = _overlap_range(a, b)
 	for i in a.segment_count():
 		if a.is_segment_lifted(i):
 			continue
@@ -215,7 +224,7 @@ func _collide_pair(a: Rope, b: Rope) -> void:
 			if absf(a0.x - b0.x) > reach or absf(a0.y - b0.y) > reach:
 				continue
 			# Ropes at a crossing overlap on purpose - they're at different heights there.
-			if _near_crossing(a, i, b, j):
+			if _near_crossing(a, i, b, j, skip) or _under_pass_covers(a, i, b, j) != null:
 				continue
 			var a1: Vector2 = a.points[i + 1]
 			var b1: Vector2 = b.points[j + 1]
@@ -250,13 +259,19 @@ func _collide_pair(a: Rope, b: Rope) -> void:
 			b.points[j + 1] = b1 - n * (k * wb1)
 
 
-func _near_crossing(a: Rope, i: int, b: Rope, j: int) -> bool:
+## Segments within this many indices of a crossing overlap on purpose (they don't collide).
+func _overlap_range(a: Rope, b: Rope) -> int:
+	var min_d: float = (a.thickness + b.thickness) * 0.5
+	return maxi(2, ceili(min_d / minf(a.segment_length, b.segment_length)) + 1)
+
+
+func _near_crossing(a: Rope, i: int, b: Rope, j: int, skip: int) -> bool:
 	for c in crossings:
 		if c.rope_a == a and c.rope_b == b:
-			if absi(c.seg_a - i) <= COLLISION_SKIP_RANGE and absi(c.seg_b - j) <= COLLISION_SKIP_RANGE:
+			if absi(c.seg_a - i) <= skip and absi(c.seg_b - j) <= skip:
 				return true
 		elif c.rope_a == b and c.rope_b == a:
-			if absi(c.seg_a - j) <= COLLISION_SKIP_RANGE and absi(c.seg_b - i) <= COLLISION_SKIP_RANGE:
+			if absi(c.seg_a - j) <= skip and absi(c.seg_b - i) <= skip:
 				return true
 	return false
 
@@ -307,6 +322,8 @@ func _update_crossings() -> void:
 
 
 func _update_pair_crossings(a: Rope, b: Rope) -> void:
+	var overlap: int = _overlap_range(a, b)
+	var track: int = overlap + CROSSING_TRACK_EXTRA
 	# 1. Every place the two ropes intersect right now.
 	_hit_i.resize(0)
 	_hit_j.resize(0)
@@ -323,54 +340,239 @@ func _update_pair_crossings(a: Rope, b: Rope) -> void:
 	_hit_claimed.resize(_hit_i.size())
 	_hit_claimed.fill(0)
 
-	# 2. Existing crossings follow the nearest intersection; they vanish when there is none.
-	var idx: int = crossings.size() - 1
-	while idx >= 0:
-		var c: Crossing = crossings[idx]
-		var ci: int = -1
-		var cj: int = -1
-		if c.rope_a == a and c.rope_b == b:
-			ci = c.seg_a
-			cj = c.seg_b
-		elif c.rope_a == b and c.rope_b == a:
-			ci = c.seg_b
-			cj = c.seg_a
-		if ci >= 0:
-			var best: int = -1
-			var best_score: int = 1 << 30
-			for h in _hit_i.size():
-				if _hit_claimed[h] != 0:
-					continue
-				var di: int = absi(_hit_i[h] - ci)
-				var dj: int = absi(_hit_j[h] - cj)
-				if di > CROSSING_TRACK_RANGE or dj > CROSSING_TRACK_RANGE:
-					continue
-				if di + dj < best_score:
-					best_score = di + dj
-					best = h
-			if best < 0:
-				crossings.remove_at(idx)
+	# 2. Existing crossings follow the nearest intersection. With none nearby they slide
+	#    toward where the ropes are closest; they are removed only if that is past a rope end.
+	for c in crossings:
+		if c.dead or not ((c.rope_a == a and c.rope_b == b) or (c.rope_a == b and c.rope_b == a)):
+			continue
+		var best: int = _nearest_hit(c, a, track)
+		if best < 0:
+			_slide_toward_closest(c, track)
+			best = _nearest_hit(c, a, track)
+		if best >= 0:
+			_hit_claimed[best] = 1
+			if c.rope_a == a:
+				c.seg_a = _hit_i[best]
+				c.seg_b = _hit_j[best]
 			else:
-				_hit_claimed[best] = 1
-				if c.rope_a == a:
-					c.seg_a = _hit_i[best]
-					c.seg_b = _hit_j[best]
-				else:
-					c.seg_a = _hit_j[best]
-					c.seg_b = _hit_i[best]
-				c.point = _hit_p[best]
-		idx -= 1
+				c.seg_a = _hit_j[best]
+				c.seg_b = _hit_i[best]
+			c.point = _hit_p[best]
+		elif _slid_off_end(c):
+			c.dead = true
+		# Otherwise keep it: _enforce_crossings pulls the ropes back together.
+	_remove_dead_crossings()
 
-	# 3. Intersections nobody tracks are new crossings.
+	# 3. Intersections nobody tracks are new crossings, unless they are just the
+	#    overlap zone of an existing crossing wiggling.
 	for h in _hit_i.size():
 		if _hit_claimed[h] != 0:
 			continue
 		var i: int = _hit_i[h]
 		var j: int = _hit_j[h]
+		if _near_crossing(a, i, b, j, overlap) or _under_pass_covers(a, i, b, j) != null:
+			continue
+		var trapped: Crossing = _trapping_crossing(a, i, b, j)
+		if trapped != null:
+			# Pulled back under the rope it was trapped under: that crossing slides off, and
+			# the slack between the end and it slides out under the other rope.
+			var held: Rope = held_pin.rope
+			var end_seg: int = 0 if held.end_index_of(held_pin) == 0 else held.segment_count() - 1
+			var to_seg: int = trapped.segment_of(held)
+			to_seg += overlap if to_seg > end_seg else -overlap
+			under_passes.append(UnderPass.new(held, trapped.other_rope(held), end_seg, clampi(to_seg, 0, held.segment_count() - 1)))
+			trapped.dead = true
+			continue
 		crossings.append(Crossing.new(a, i, b, j, _decide_top(a, i, b, j), _hit_p[h]))
+	_remove_dead_crossings()
+	_update_under_passes(a, b)
 
 
+func _remove_dead_crossings() -> void:
+	var k: int = crossings.size() - 1
+	while k >= 0:
+		if crossings[k].dead:
+			crossings.remove_at(k)
+		k -= 1
+
+
+## The under-pass that lets segment i of a slide under b (or j of b under a), or null.
+func _under_pass_covers(a: Rope, i: int, b: Rope, j: int) -> UnderPass:
+	for u in under_passes:
+		if u.covers(a, i, b) or u.covers(b, j, a):
+			return u
+	return null
+
+
+## Refreshes which segments each under-pass lies beneath; drops it once its loop is clear.
+func _update_under_passes(a: Rope, b: Rope) -> void:
+	var k: int = under_passes.size() - 1
+	while k >= 0:
+		var u: UnderPass = under_passes[k]
+		k -= 1
+		if not ((u.rope == a and u.over == b) or (u.rope == b and u.over == a)):
+			continue
+		u.over_segments.resize(0)
+		for h in _hit_i.size():
+			var seg_r: int = _hit_i[h] if u.rope == a else _hit_j[h]
+			var seg_o: int = _hit_j[h] if u.rope == a else _hit_i[h]
+			if seg_r >= u.seg_from and seg_r <= u.seg_to:
+				u.over_segments.append(seg_o)
+		if u.over_segments.is_empty() and not _under_pass_touching(u):
+			under_passes.erase(u)
+
+
+## True while any segment of the passing loop is still within rope thickness of `over`
+## (so it doesn't snap into collision while half underneath).
+func _under_pass_touching(u: UnderPass) -> bool:
+	var min_d: float = (u.rope.thickness + u.over.thickness) * 0.5
+	for i in range(u.seg_from, u.seg_to + 1):
+		for j in u.over.segment_count():
+			_closest_segment_params(u.rope.points[i], u.rope.points[i + 1], u.over.points[j], u.over.points[j + 1])
+			var pa: Vector2 = u.rope.points[i].lerp(u.rope.points[i + 1], _cs)
+			var pb: Vector2 = u.over.points[j].lerp(u.over.points[j + 1], _ct)
+			if pa.distance_to(pb) < min_d:
+				return true
+	return false
+
+
+## Threading check for a new intersection between ropes a (segment i) and b (segment j).
+## If it is the held pin's lifted end crossing rope X, and X lies on top of the held rope
+## at the held rope's crossing nearest that end, returns that crossing; else null.
+func _trapping_crossing(a: Rope, i: int, b: Rope, j: int) -> Crossing:
+	if held_pin == null:
+		return null
+	var held: Rope = held_pin.rope
+	if held != a and held != b:
+		return null
+	var seg_h: int = i if held == a else j
+	if not held.is_segment_lifted(seg_h):
+		return null
+	var other: Rope = b if held == a else a
+	var end_seg: int = 0 if held.end_index_of(held_pin) == 0 else held.segment_count() - 1
+	var nearest: Crossing = null
+	var nearest_d: int = 1 << 30
+	for c in crossings:
+		if c.dead or (c.rope_a != held and c.rope_b != held):
+			continue
+		var d: int = absi(c.segment_of(held) - end_seg)
+		if d < nearest_d:
+			nearest_d = d
+			nearest = c
+	if nearest == null:
+		return null
+	if nearest.other_rope(held) != other or nearest.top != other:
+		return null
+	return nearest
+
+
+## Index into the _hit arrays of the unclaimed intersection nearest to crossing c, or -1.
+## `a` is the rope the _hit_i indices refer to.
+func _nearest_hit(c: Crossing, a: Rope, track: int) -> int:
+	var ci: int = c.seg_a if c.rope_a == a else c.seg_b
+	var cj: int = c.seg_b if c.rope_a == a else c.seg_a
+	var best: int = -1
+	var best_score: int = 1 << 30
+	for h in _hit_i.size():
+		if _hit_claimed[h] != 0:
+			continue
+		var di: int = absi(_hit_i[h] - ci)
+		var dj: int = absi(_hit_j[h] - cj)
+		if di > track or dj > track:
+			continue
+		if di + dj < best_score:
+			best_score = di + dj
+			best = h
+	return best
+
+
+## Walks the crossing's segments toward the closest approach of the two ropes.
+func _slide_toward_closest(c: Crossing, max_steps: int) -> void:
+	var last_a: int = c.rope_a.segment_count() - 1
+	var last_b: int = c.rope_b.segment_count() - 1
+	for _k in max_steps:
+		_closest_segment_params(
+			c.rope_a.points[c.seg_a], c.rope_a.points[c.seg_a + 1],
+			c.rope_b.points[c.seg_b], c.rope_b.points[c.seg_b + 1])
+		var moved: bool = false
+		if _cs <= 0.0 and c.seg_a > 0:
+			c.seg_a -= 1
+			moved = true
+		elif _cs >= 1.0 and c.seg_a < last_a:
+			c.seg_a += 1
+			moved = true
+		if _ct <= 0.0 and c.seg_b > 0:
+			c.seg_b -= 1
+			moved = true
+		elif _ct >= 1.0 and c.seg_b < last_b:
+			c.seg_b += 1
+			moved = true
+		if not moved:
+			return
+
+
+## True when the closest approach of the crossing's segments lies past the end of
+## either rope - the other rope has slid off that end.
+func _slid_off_end(c: Crossing) -> bool:
+	_closest_segment_params(
+		c.rope_a.points[c.seg_a], c.rope_a.points[c.seg_a + 1],
+		c.rope_b.points[c.seg_b], c.rope_b.points[c.seg_b + 1])
+	return _param_at_rope_end(c.rope_a, c.seg_a, _cs) or _param_at_rope_end(c.rope_b, c.seg_b, _ct)
+
+
+func _param_at_rope_end(rope: Rope, seg: int, param: float) -> bool:
+	return (seg == 0 and param <= 0.0001) or (seg == rope.segment_count() - 1 and param >= 0.9999)
+
+
+## Keeps every crossing crossing: if its two segments have drifted apart (and it isn't
+## sliding off an end), pull them back together. This is what stops a rope trapped
+## underneath from being pulled out sideways.
+func _enforce_crossings() -> void:
+	for c in crossings:
+		var a: Rope = c.rope_a
+		var b: Rope = c.rope_b
+		var i: int = c.seg_a
+		var j: int = c.seg_b
+		var a0: Vector2 = a.points[i]
+		var a1: Vector2 = a.points[i + 1]
+		var b0: Vector2 = b.points[j]
+		var b1: Vector2 = b.points[j + 1]
+		if Geometry2D.segment_intersects_segment(a0, a1, b0, b1) != null:
+			continue
+		_closest_segment_params(a0, a1, b0, b1)
+		var s: float = _cs
+		var t: float = _ct
+		if _param_at_rope_end(a, i, s) or _param_at_rope_end(b, j, t):
+			continue
+		var pa: Vector2 = a0.lerp(a1, s)
+		var pb: Vector2 = b0.lerp(b1, t)
+		var gap: Vector2 = pb - pa
+		var d: float = gap.length()
+		if d < 0.0001:
+			continue
+		var n: Vector2 = gap / d
+		var wa0: float = a.inv_mass(i) * (1.0 - s)
+		var wa1: float = a.inv_mass(i + 1) * s
+		var wb0: float = b.inv_mass(j) * (1.0 - t)
+		var wb1: float = b.inv_mass(j + 1) * t
+		var denom: float = wa0 * (1.0 - s) + wa1 * s + wb0 * (1.0 - t) + wb1 * t
+		if denom <= 0.0:
+			continue
+		# Close the gap plus a hair, so the segments actually cross again.
+		var k: float = (d + 0.5) * CROSSING_STIFFNESS / denom
+		a.points[i] = a0 + n * (k * wa0)
+		a.points[i + 1] = a1 + n * (k * wa1)
+		b.points[j] = b0 - n * (k * wb0)
+		b.points[j + 1] = b1 - n * (k * wb1)
+
+
+## Top rope of a brand-new crossing: the held pin's lifted end goes over. Otherwise
+## (shouldn't happen - collision keeps ropes apart) fall back to layer heights.
 func _decide_top(a: Rope, i: int, b: Rope, j: int) -> Rope:
+	var a_lifted: bool = a.is_segment_lifted(i)
+	var b_lifted: bool = b.is_segment_lifted(j)
+	if a_lifted != b_lifted:
+		return a if a_lifted else b
 	var ha: float = maxf(a.heights[i], a.heights[i + 1])
 	var hb: float = maxf(b.heights[j], b.heights[j + 1])
 	if ha > hb:
@@ -426,6 +628,11 @@ func _draw() -> void:
 		# land on the rope's own outline instead of showing as seams.
 		var last_pt: int = c.top.point_count() - 1
 		_draw_rope_range(c.top, maxi(ts - 1, 0), mini(ts + 2, last_pt), false, maxi(ts - 2, 0), mini(ts + 3, last_pt))
+	# 2b. Where a slack loop is sliding out under a rope, that rope is drawn over it.
+	for u in under_passes:
+		for seg in u.over_segments:
+			var last_o: int = u.over.point_count() - 1
+			_draw_rope_range(u.over, maxi(seg - 1, 0), mini(seg + 2, last_o), false, maxi(seg - 2, 0), mini(seg + 3, last_o))
 	# 3. Lifted parts float above everything, with a shadow.
 	for rope in order:
 		var first: int = -1

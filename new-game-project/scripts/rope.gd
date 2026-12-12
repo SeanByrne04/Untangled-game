@@ -22,6 +22,10 @@ var base_height: float = 0.0
 var pin_start: Pin
 var pin_end: Pin
 
+# Snapshot for undoing a step that would overstretch the rope (copy-on-write, cheap).
+var _saved_points: PackedVector2Array = PackedVector2Array()
+var _saved_prev: PackedVector2Array = PackedVector2Array()
+
 
 func _init(p_color: Color, p_rest_length: float, p_point_count: int, p_thickness: float) -> void:
 	color = p_color
@@ -143,3 +147,13 @@ func end_index_of(pin: Pin) -> int:
 	if pin == pin_end:
 		return points.size() - 1
 	return -1
+
+
+func save_state() -> void:
+	_saved_points = points
+	_saved_prev = prev_points
+
+
+func restore_state() -> void:
+	points = _saved_points
+	prev_points = _saved_prev

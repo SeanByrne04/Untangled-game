@@ -1,9 +1,11 @@
 extends SceneTree
-## Headless smoke test for the Phase 1 prototype. Drives pins by script and checks
-## crossings, the lift rule, fixed length and the win check.
+## Headless smoke test for the rope prototype. Drives pins by script and checks
+## crossing persistence, the held-pin lift, taps, fixed length and the win check.
 ## Run: godot --headless --path new-game-project -s res://tests/smoke_test.gd
 
 const DT: float = 1.0 / 60.0
+const RED: Color = Level.RED
+const BLUE: Color = Level.BLUE
 
 var level: Level
 var failures: int = 0
@@ -26,6 +28,19 @@ func _process(_delta: float) -> bool:
 	return true
 
 
+func _run() -> void:
+	_test_default_level()
+	_test_taps()
+	_test_taut()
+	_test_slide_under()
+	_test_pull_out_from_under()
+	_test_drag_over_makes_top()
+	_test_no_sideways_escape()
+	_test_win()
+
+
+# --- Helpers ---------------------------------------------------------------
+
 func _check(cond: bool, msg: String) -> void:
 	if cond:
 		print("  ok   ", msg)
@@ -37,6 +52,12 @@ func _check(cond: bool, msg: String) -> void:
 func _steps(n: int) -> void:
 	for _i in n:
 		level.world.step(DT)
+
+
+func _load(specs: Array[Dictionary]) -> void:
+	level.build_from_specs(specs)
+	level.set_physics_process(false)
+	_steps(30)
 
 
 func _pin_near(pos: Vector2) -> Pin:
@@ -54,119 +75,75 @@ func _max_stretch() -> float:
 	return s
 
 
-## Grab a pin, drag it to `target` over ~0.7 s, release (with slot snap).
-func _drag(pin: Pin, target: Vector2) -> float:
+## Grab a pin, drag it through `waypoints` (~0.5 s per leg), release with slot snap.
+## Returns the worst rope stretch seen.
+func _drag(pin: Pin, waypoints: Array[Vector2]) -> float:
 	var world: RopeWorld = level.world
 	world.grab(pin)
-	var start: Vector2 = pin.position
 	var worst: float = 0.0
-	for k in 40:
-		pin.on_drag(start.lerp(target, float(k + 1) / 40.0))
-		world.step(DT)
-		worst = maxf(worst, _max_stretch())
+	for target in waypoints:
+		var start: Vector2 = pin.drag_target
+		for k in 30:
+			pin.on_drag(start.lerp(target, float(k + 1) / 30.0))
+			world.step(DT)
+			worst = maxf(worst, _max_stretch())
 	_steps(20)
 	level._held_touch = 0
 	level._drop_held()
+	_steps(30)
 	return worst
 
 
-func _run() -> void:
+func _crossing_top_names() -> String:
+	var names: PackedStringArray = PackedStringArray()
+	for c in level.world.crossings:
+		names.append("red" if c.top.color == RED else "blue")
+	return ",".join(names)
+
+
+func _single_crossing_specs() -> Array[Dictionary]:
+	return [
+		{"color": RED, "path": PackedVector2Array([Vector2(100, 600), Vector2(620, 600)]), "height": 2.0},
+		{"color": BLUE, "path": PackedVector2Array([Vector2(360, 300), Vector2(360, 900)]), "height": 1.0},
+	]
+
+
+# --- Tests -----------------------------------------------------------------
+
+func _test_default_level() -> void:
+	print("Default level")
+	level.build_from_specs(Level.default_specs())
+	level.set_physics_process(false)
 	var world: RopeWorld = level.world
 	var red: Rope = world.ropes[0]
 	var blue: Rope = world.ropes[1]
-
-	print("Initial state")
 	_check(world.crossings.size() == 2, "two crossings at start (got %d)" % world.crossings.size())
 	for c in world.crossings:
 		var expect: Rope = red if c.point.y < 600.0 else blue
 		_check(c.top == expect, "crossing at y=%.0f has %s on top" % [c.point.y, "red" if expect == red else "blue"])
-
 	_steps(180)
 	_check(world.crossings.size() == 2, "crossings persist while idle (got %d)" % world.crossings.size())
 	_check(_max_stretch() < 1.03, "ropes keep length while idle (max stretch %.3f)" % _max_stretch())
 	_check(world.is_settled(), "board settles (max v %.3f)" % world.max_point_speed())
 	_check(not level.is_solved(), "not solved at start")
 
-	print("Lift rule")
-	var blue_top: Pin = _pin_near(Vector2(290, 330))
+	var tops_before: String = _crossing_top_names()
 	var heights_before: Array[float] = [red.base_height, blue.base_height]
-	world.grab(blue_top)
-	var upper: Crossing = null
-	for c in world.crossings:
-		if c.point.y < 600.0:
-			upper = c
-	_check(upper != null and upper.top == red, "grabbing blue's end does not flip the upper crossing (red stays on top)")
+	world.grab(_pin_near(Vector2(290, 330)))
+	_check(_crossing_top_names() == tops_before, "grabbing a pin flips no crossing")
 	_check(red.base_height == heights_before[0] and blue.base_height == heights_before[1], "grabbing does not change rope draw order")
+	var lifted: int = 0
+	for i in blue.point_count():
+		if blue.is_lifted(i):
+			lifted += 1
+	_check(lifted <= RopeWorld.LIFT_POINTS, "only the held pin's end is lifted (%d points)" % lifted)
 	world.release()
-	_steps(30)
 
+
+func _test_taps() -> void:
 	print("Taps do nothing")
-	_tap_tests()
-
-	print("Pulling past rope length")
-	var red_start: Pin = _pin_near(Vector2(170, 470))
-	world.grab(red_start)
-	var worst: float = 0.0
-	for k in 90:
-		red_start.on_drag(Vector2(700, 100))
-		world.step(DT)
-		worst = maxf(worst, red.stretch_ratio())
-	_check(worst < RopeWorld.MAX_STRETCH + 0.03, "taut rope does not stretch (worst %.3f)" % worst)
-	world.release()
-	level.build_level()
+	level.build_from_specs(Level.default_specs())
 	level.set_physics_process(false)
-
-	print("Solve: red top-left -> bottom-middle, blue top-middle -> bottom")
-	var w1: float = _drag(_pin_near(Vector2(290, 330)), Vector2(285, 160))
-	print("    after blue top: crossings %d" % world.crossings.size())
-	var w2: float = _drag(_pin_near(Vector2(330, 990)), Vector2(435, 1060))
-	print("    after blue bottom: crossings %d" % world.crossings.size())
-	var w3: float = _drag(_pin_near(Vector2(170, 470)), Vector2(135, 160))
-	print("    after red top: crossings %d" % world.crossings.size())
-	var w4: float = _drag(_pin_near(Vector2(170, 800)), Vector2(285, 1060))
-	print("    after red bottom: crossings %d" % world.crossings.size())
-	_steps(240)
-	_check(maxf(maxf(w1, w2), maxf(w3, w4)) < RopeWorld.MAX_STRETCH + 0.03, "no stretching while dragging (worst %.3f)" % maxf(maxf(w1, w2), maxf(w3, w4)))
-	var in_slots: int = 0
-	for pin in world.pins:
-		if pin.is_in_matching_slot():
-			in_slots += 1
-	_check(in_slots == 4, "all four pins in matching slots (got %d)" % in_slots)
-	_check(world.crossings.is_empty(), "no crossings left (got %d)" % world.crossings.size())
-	_check(level.is_solved(), "level reports solved")
-	_check(level.moves == 4, "4 moves counted (got %d)" % level.moves)
-
-	print("Reset")
-	level.build_level()
-	_check(level.moves == 0 and world.crossings.size() == 2, "reset restores the start state")
-
-
-func _touch(pos: Vector2, pressed: bool) -> void:
-	var ev: InputEventScreenTouch = InputEventScreenTouch.new()
-	ev.index = 0
-	ev.position = pos
-	ev.pressed = pressed
-	level._unhandled_input(ev)
-
-
-func _touch_drag(pos: Vector2) -> void:
-	var ev: InputEventScreenDrag = InputEventScreenDrag.new()
-	ev.index = 0
-	ev.position = pos
-	level._unhandled_input(ev)
-
-
-func _snapshot() -> String:
-	var parts: PackedStringArray = PackedStringArray()
-	for rope in level.world.ropes:
-		parts.append("%s|%s" % [rope.base_height, rope.heights])
-	for c in level.world.crossings:
-		parts.append("%d:%d:%d" % [c.seg_a, c.seg_b, level.world.ropes.find(c.top)])
-	parts.append(str(level.moves))
-	return ";".join(parts)
-
-
-func _tap_tests() -> void:
 	var world: RopeWorld = level.world
 	_steps(30)
 	var pin: Pin = world.pins[0]
@@ -192,5 +169,129 @@ func _tap_tests() -> void:
 	_steps(10)
 	_touch(pin.position, false)
 	_check(level.moves == 1, "a real drag counts as one move (got %d)" % level.moves)
-	level.build_level()
+
+
+func _test_taut() -> void:
+	print("Fixed length")
+	level.build_from_specs(Level.default_specs())
 	level.set_physics_process(false)
+	var world: RopeWorld = level.world
+	var red: Rope = world.ropes[0]
+	var pin: Pin = _pin_near(Vector2(170, 470))
+	world.grab(pin)
+	var worst: float = 0.0
+	for _k in 90:
+		pin.on_drag(Vector2(700, 100))
+		world.step(DT)
+		worst = maxf(worst, red.stretch_ratio())
+	world.release()
+	_check(worst < RopeWorld.MAX_STRETCH + 0.03, "pulling past reach does not stretch the rope (worst %.3f)" % worst)
+	# Red's end may legitimately go over blue on the way (dragged rope on top); the two
+	# original crossings must keep their tops.
+	_check(_crossing_top_names().begins_with("red,blue") or _crossing_top_names().begins_with("blue,red"), "taut pull keeps the original crossings and tops (%s)" % _crossing_top_names())
+
+
+func _test_slide_under() -> void:
+	print("Crossings slide and persist")
+	_load(_single_crossing_specs())
+	var world: RopeWorld = level.world
+	_check(world.crossings.size() == 1 and _crossing_top_names() == "red", "one crossing, red on top")
+	var worst: float = _drag(_pin_near(Vector2(360, 900)), [Vector2(600, 950)] as Array[Vector2])
+	_check(world.crossings.size() == 1 and _crossing_top_names() == "red", "dragging blue's bottom end sideways keeps red on top (%s)" % _crossing_top_names())
+	worst = maxf(worst, _drag(_pin_near(Vector2(360, 300)), [Vector2(150, 320)] as Array[Vector2]))
+	_check(world.crossings.size() == 1 and _crossing_top_names() == "red", "dragging blue's top end sideways keeps red on top (%s)" % _crossing_top_names())
+	_check(worst < RopeWorld.MAX_STRETCH + 0.03, "no stretching (worst %.3f)" % worst)
+
+
+func _test_pull_out_from_under() -> void:
+	print("Pulling an end out from under")
+	_load(_single_crossing_specs())
+	var world: RopeWorld = level.world
+	_drag(_pin_near(Vector2(360, 900)), [Vector2(360, 450)] as Array[Vector2])
+	_check(world.crossings.is_empty(), "blue's end threaded back under red removes the crossing (left %d: %s)" % [world.crossings.size(), _crossing_top_names()])
+	_drag(_pin_near(Vector2(360, 450)), [Vector2(640, 250)] as Array[Vector2])
+	_steps(60)
+	_check(world.crossings.is_empty() and world.under_passes.is_empty(), "slack loop slides out from under red (crossings %d, under-passes %d)" % [world.crossings.size(), world.under_passes.size()])
+
+
+func _test_drag_over_makes_top() -> void:
+	print("Dragging over makes the dragged rope top")
+	_load(_single_crossing_specs())
+	var world: RopeWorld = level.world
+	_drag(_pin_near(Vector2(360, 900)), [Vector2(360, 450)] as Array[Vector2])
+	_drag(_pin_near(Vector2(360, 450)), [Vector2(560, 250)] as Array[Vector2])
+	_drag(_pin_near(Vector2(560, 250)), [Vector2(560, 850)] as Array[Vector2])
+	_check(world.crossings.size() == 1 and _crossing_top_names() == "blue", "dragging blue's end back across red puts blue on top (%s)" % _crossing_top_names())
+
+
+func _test_no_sideways_escape() -> void:
+	print("Trapped ropes can't escape sideways")
+	# Red U lies over a straight blue rope twice. Lifting red's ends must not peel it off:
+	# crossings only go away over a rope end.
+	_load([
+		{"color": RED, "path": PackedVector2Array([Vector2(250, 480), Vector2(250, 720), Vector2(470, 720), Vector2(470, 480)]), "height": 2.0},
+		{"color": BLUE, "path": PackedVector2Array([Vector2(60, 600), Vector2(660, 600)]), "height": 1.0},
+	])
+	var world: RopeWorld = level.world
+	_check(world.crossings.size() == 2, "two crossings, red on top of both (%s)" % _crossing_top_names())
+	_drag(_pin_near(Vector2(250, 480)), [Vector2(250, 200)] as Array[Vector2])
+	_drag(_pin_near(Vector2(470, 480)), [Vector2(470, 200)] as Array[Vector2])
+	_steps(60)
+	_check(world.crossings.size() == 2, "both crossings survive pulling red's ends up (%d)" % world.crossings.size())
+
+
+func _test_win() -> void:
+	print("Win check")
+	_load([
+		{"color": RED, "path": PackedVector2Array([Vector2(150, 600), Vector2(360, 680), Vector2(570, 600)]), "height": 2.0},
+		{"color": BLUE, "path": PackedVector2Array([Vector2(360, 400), Vector2(360, 850)]), "height": 1.0},
+	])
+	var world: RopeWorld = level.world
+	_check(world.crossings.size() == 1, "starts with one crossing")
+	# Pull blue's top end out from under red, then put every pin in its slot.
+	_drag(_pin_near(Vector2(360, 400)), [Vector2(360, 900)] as Array[Vector2])
+	_check(world.crossings.is_empty(), "blue freed (left %d)" % world.crossings.size())
+	_drag(_pin_near(Vector2(360, 900)), [Vector2(135, 1060)] as Array[Vector2])
+	_drag(_pin_near(Vector2(360, 850)), [Vector2(435, 1060)] as Array[Vector2])
+	# Red is only 450 long: walk it up one end at a time so each move is in reach.
+	_drag(_pin_near(Vector2(570, 600)), [Vector2(435, 300)] as Array[Vector2])
+	_drag(_pin_near(Vector2(150, 600)), [Vector2(135, 160)] as Array[Vector2])
+	_drag(_pin_near(Vector2(435, 300)), [Vector2(435, 160)] as Array[Vector2])
+	_steps(240)
+	var in_slots: int = 0
+	for pin in world.pins:
+		if pin.is_in_matching_slot():
+			in_slots += 1
+	_check(in_slots == 4, "all four pins in matching slots (got %d)" % in_slots)
+	_check(world.crossings.is_empty(), "no crossings (got %d)" % world.crossings.size())
+	_check(level.is_solved(), "level reports solved")
+	_check(level.moves == 6, "6 moves counted (got %d)" % level.moves)
+	level.build_level()
+	_check(level.moves == 0 and world.crossings.size() == 1, "Reset restores this layout")
+
+
+# --- Input helpers ---------------------------------------------------------
+
+func _touch(pos: Vector2, pressed: bool) -> void:
+	var ev: InputEventScreenTouch = InputEventScreenTouch.new()
+	ev.index = 0
+	ev.position = pos
+	ev.pressed = pressed
+	level._unhandled_input(ev)
+
+
+func _touch_drag(pos: Vector2) -> void:
+	var ev: InputEventScreenDrag = InputEventScreenDrag.new()
+	ev.index = 0
+	ev.position = pos
+	level._unhandled_input(ev)
+
+
+func _snapshot() -> String:
+	var parts: PackedStringArray = PackedStringArray()
+	for rope in level.world.ropes:
+		parts.append("%s|%s" % [rope.base_height, rope.heights])
+	for c in level.world.crossings:
+		parts.append("%d:%d:%d" % [c.seg_a, c.seg_b, level.world.ropes.find(c.top)])
+	parts.append(str(level.moves))
+	return ";".join(parts)

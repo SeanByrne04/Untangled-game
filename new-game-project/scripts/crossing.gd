@@ -11,6 +11,8 @@ var seg_b: int
 var top: Rope
 ## Intersection point, refreshed every step (for drawing and debug).
 var point: Vector2
+## Marked for removal during a tracking pass.
+var dead: bool = false
 
 
 func _init(p_rope_a: Rope, p_seg_a: int, p_rope_b: Rope, p_seg_b: int, p_top: Rope, p_point: Vector2) -> void:
@@ -36,3 +38,8 @@ func bottom_segment() -> int:
 
 func segment_of(rope: Rope) -> int:
 	return seg_a if rope == rope_a else seg_b
+
+
+## The other rope of this crossing (`rope` must be one of its two ropes).
+func other_rope(rope: Rope) -> Rope:
+	return rope_b if rope == rope_a else rope_a

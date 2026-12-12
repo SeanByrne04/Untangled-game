@@ -86,7 +86,7 @@ func _draw_radii() -> void:
 func _draw_stats(font: Font) -> void:
 	var lines: PackedStringArray = PackedStringArray()
 	lines.append("FPS %d  physics %d Hz" % [Engine.get_frames_per_second(), Engine.physics_ticks_per_second])
-	lines.append("crossings %d   settled %s   max v %.2f" % [world.crossings.size(), str(world.is_settled()), world.max_point_speed()])
+	lines.append("crossings %d  under-passes %d  settled %s  max v %.2f" % [world.crossings.size(), world.under_passes.size(), str(world.is_settled()), world.max_point_speed()])
 	for k in world.ropes.size():
 		var rope: Rope = world.ropes[k]
 		lines.append("rope %d: len %.0f  stretch %.3f  pts %d" % [k, rope.rest_length, rope.stretch_ratio(), rope.point_count()])
