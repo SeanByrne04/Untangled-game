@@ -125,18 +125,20 @@ func _test_default_level() -> void:
 	var world: RopeWorld = level.world
 	var red: Rope = world.ropes[0]
 	var blue: Rope = world.ropes[1]
-	_check(world.crossings.size() == 2, "two crossings at start (got %d)" % world.crossings.size())
+	var green: Rope = world.ropes[2]
+	_check(world.crossings.size() == 3, "three crossings at start (got %d)" % world.crossings.size())
 	for c in world.crossings:
-		var expect: Rope = red if c.point.y < 600.0 else blue
-		_check(c.top == expect, "crossing at y=%.0f has %s on top" % [c.point.y, "red" if expect == red else "blue"])
+		var expect: Rope = green if (c.rope_a == green or c.rope_b == green) else (red if c.point.y < 600.0 else blue)
+		_check(c.top == expect, "crossing at y=%.0f has %s on top" % [c.point.y, ["red", "blue", "green"][world.ropes.find(expect)]])
 	_steps(180)
-	_check(world.crossings.size() == 2, "crossings persist while idle (got %d)" % world.crossings.size())
+	_check(world.crossings.size() == 3, "crossings persist while idle (got %d)" % world.crossings.size())
 	_check(_max_stretch() < 1.03, "ropes keep length while idle (max stretch %.3f)" % _max_stretch())
 	_check(world.is_settled(), "board settles (max v %.3f)" % world.max_point_speed())
 	_check(not level.is_solved(), "not solved at start")
-	var want: float = Vector2(Level.SLOT_XS[0] - Level.SLOT_XS[1], Level.BOTTOM_SLOT_Y - Level.TOP_SLOT_Y).length() * Level.ROPE_SLACK
-	_check(absf(red.rest_length - want) < 12.0 and absf(blue.rest_length - want) < 12.0,
-		"ropes just reach from a top slot to a bottom slot (red %.0f, blue %.0f, want ~%.0f)" % [red.rest_length, blue.rest_length, want])
+	for rope in world.ropes:
+		var want: float = Level.top_to_bottom_length(rope.color)
+		_check(want >= (Level.BOTTOM_SLOT_Y - Level.TOP_SLOT_Y) * Level.ROPE_SLACK - 1.0 and absf(rope.rest_length - want) < 12.0,
+			"rope just reaches from a top slot to a bottom slot of its colour (%.0f, want ~%.0f)" % [rope.rest_length, want])
 
 	var tops_before: String = _crossing_top_names()
 	var heights_before: Array[float] = [red.base_height, blue.base_height]
@@ -165,7 +167,8 @@ func _test_taps() -> void:
 	_steps(5)
 	_touch(pin.position, false)
 	_steps(5)
-	_check(_snapshot() == before, "tap changes no heights, crossings, draw order or moves")
+	level.tick_timer(DT)
+	_check(_snapshot() == before, "tap changes no heights, crossings, draw order or timer")
 	_check(pin.position == pos_before, "tap does not move the pin")
 
 	_touch(pin.position, true)
@@ -178,8 +181,9 @@ func _test_taps() -> void:
 	_touch_drag(pin.position + Vector2(25, 0))
 	_check(world.held_pin == pin, "dragging past the threshold grabs the pin")
 	_steps(10)
+	level.tick_timer(DT)
 	_touch(pin.position, false)
-	_check(level.moves == 1, "a real drag counts as one move (got %d)" % level.moves)
+	_check(level.timer_started and level.elapsed > 0.0, "a real drag starts the timer")
 
 
 func _test_taut() -> void:
@@ -282,11 +286,11 @@ func _test_win() -> void:
 	_drag(_pin_near(Vector2(360, 400)), [Vector2(360, 900)] as Array[Vector2])
 	_check(world.crossings.is_empty(), "blue freed (left %d)" % world.crossings.size())
 	_drag(_pin_near(Vector2(360, 900)), [Vector2(135, 1060)] as Array[Vector2])
-	_drag(_pin_near(Vector2(360, 850)), [Vector2(435, 1060)] as Array[Vector2])
+	_drag(_pin_near(Vector2(360, 850)), [Vector2(285, 1060)] as Array[Vector2])
 	# Red is only 450 long: walk it up one end at a time so each move is in reach.
-	_drag(_pin_near(Vector2(570, 600)), [Vector2(435, 300)] as Array[Vector2])
-	_drag(_pin_near(Vector2(150, 600)), [Vector2(135, 160)] as Array[Vector2])
-	_drag(_pin_near(Vector2(435, 300)), [Vector2(435, 160)] as Array[Vector2])
+	_drag(_pin_near(Vector2(570, 600)), [Vector2(585, 300)] as Array[Vector2])
+	_drag(_pin_near(Vector2(150, 600)), [Vector2(285, 160)] as Array[Vector2])
+	_drag(_pin_near(Vector2(585, 300)), [Vector2(585, 160)] as Array[Vector2])
 	_steps(240)
 	var in_slots: int = 0
 	for pin in world.pins:
@@ -295,9 +299,14 @@ func _test_win() -> void:
 	_check(in_slots == 4, "all four pins in matching slots (got %d)" % in_slots)
 	_check(world.crossings.is_empty(), "no crossings (got %d)" % world.crossings.size())
 	_check(level.is_solved(), "level reports solved")
-	_check(level.moves == 6, "6 moves counted (got %d)" % level.moves)
+	level.elapsed = 75.0
+	level.timer_started = true
+	level._physics_process(DT)
+	_check(level.won and absf(level.elapsed - 75.0) < 0.001, "the timer stops on the win (%.2f s)" % level.elapsed)
+	_check(Level.stars_for(30.0) == 3 and Level.stars_for(75.0) == 2 and Level.stars_for(600.0) == 1,
+		"stars from time: 3 fast, 2 medium, at least 1 always")
 	level.build_level()
-	_check(level.moves == 0 and world.crossings.size() == 1, "Reset restores this layout")
+	_check(level.elapsed == 0.0 and not level.timer_started and world.crossings.size() == 1, "Reset restores this layout and zeroes the timer")
 
 
 func _test_level_one_solvable() -> void:
@@ -308,28 +317,33 @@ func _test_level_one_solvable() -> void:
 	_steps(30)
 	var red: Rope = world.ropes[0]
 	var blue: Rope = world.ropes[1]
-	var red_a: Pin = red.pin_start
-	var red_b: Pin = red.pin_end
+	var green: Rope = world.ropes[2]
+	_check(world.crossings.size() == 3, "level 1 starts with three crossings (got %d)" % world.crossings.size())
+	# Green's end lies over red's right side: pull it back over red, out to the right.
+	_drag(green.pin_start, [green.pin_start.position + Vector2(150, 30)] as Array[Vector2])
+	_check(world.crossings.size() == 2, "green pulled back over red (%d left)" % world.crossings.size())
 	# Red's lower end is under blue: pull it out to the right, under blue.
-	_drag(red_b, [red_b.position + Vector2(290, 0)] as Array[Vector2])
+	_drag(red.pin_end, [red.pin_end.position + Vector2(290, 0)] as Array[Vector2])
 	_check(world.crossings.size() == 1, "red's lower end pulled out from under blue (%d left)" % world.crossings.size())
 	# Red's upper end is on top: slide it off blue to the right.
-	_drag(red_a, [red_a.position + Vector2(290, 0)] as Array[Vector2])
+	_drag(red.pin_start, [red.pin_start.position + Vector2(290, 0)] as Array[Vector2])
 	_steps(60)
 	_check(world.crossings.is_empty(), "red's upper end slides off blue (%d left)" % world.crossings.size())
 	var y0: float = Level.TOP_SLOT_Y
 	var y1: float = Level.BOTTOM_SLOT_Y
-	_drag(red_a, [Vector2(Level.SLOT_XS[2], y0)] as Array[Vector2])
-	_drag(red_b, [Vector2(Level.SLOT_XS[3], y1)] as Array[Vector2])
-	_drag(blue.pin_start, [Vector2(Level.SLOT_XS[1], y0)] as Array[Vector2])
+	_drag(blue.pin_start, [Vector2(Level.SLOT_XS[0], y0)] as Array[Vector2])
 	_drag(blue.pin_end, [Vector2(Level.SLOT_XS[0], y1)] as Array[Vector2])
+	_drag(red.pin_start, [Vector2(Level.SLOT_XS[1], y0)] as Array[Vector2])
+	_drag(red.pin_end, [Vector2(Level.SLOT_XS[2], y1)] as Array[Vector2])
+	_drag(green.pin_end, [Vector2(Level.SLOT_XS[2], y0)] as Array[Vector2])
+	_drag(green.pin_start, [Vector2(Level.SLOT_XS[3], y1)] as Array[Vector2])
 	_steps(240)
 	var in_slots: int = 0
 	for pin in world.pins:
 		if pin.is_in_matching_slot():
 			in_slots += 1
-	_check(in_slots == 4, "all four pins reach matching slots (got %d)" % in_slots)
-	_check(level.is_solved(), "level 1 solved in %d moves (crossings %d)" % [level.moves, world.crossings.size()])
+	_check(in_slots == 6, "all six pins reach matching slots (got %d)" % in_slots)
+	_check(level.is_solved(), "level 1 solved (crossings %d)" % world.crossings.size())
 
 
 func _test_pins_block_ropes() -> void:
@@ -448,25 +462,25 @@ func _snapshot() -> String:
 		parts.append("%s|%s" % [rope.base_height, rope.heights])
 	for c in level.world.crossings:
 		parts.append("%d:%d:%d" % [c.seg_a, c.seg_b, level.world.ropes.find(c.top)])
-	parts.append(str(level.moves))
+	parts.append("%s %.3f" % [level.timer_started, level.elapsed])
 	return ";".join(parts)
 
 
 func _test_slot_touch_locks() -> void:
 	print("Slots lock a touching pin")
-	_load([{"color": RED, "path": PackedVector2Array([Vector2(250, 330), Vector2(520, 330)]), "height": 1.0}])
+	_load([{"color": RED, "path": PackedVector2Array([Vector2(400, 330), Vector2(670, 330)]), "height": 1.0}])
 	var world: RopeWorld = level.world
 	var slot: Slot = null
 	for sl in level.slots:
 		if sl.is_top and sl.color == RED and sl.position.x > 300.0:
 			slot = sl
 	# Dropped with only its rim overlapping the slot's rim.
-	var pin: Pin = _pin_near(Vector2(520, 330))
+	var pin: Pin = _pin_near(Vector2(670, 330))
 	_drag(pin, [slot.position + Vector2(40, 30)] as Array[Vector2])
 	_check(pin.slot == slot, "pin touching the slot's edge locks into it")
 	_steps(60)
 	_check(pin.position.distance_to(slot.position) < 1.0, "locked pin moves to the slot centre (off by %.1f)" % pin.position.distance_to(slot.position))
-	var other: Pin = _pin_near(Vector2(250, 330))
+	var other: Pin = _pin_near(Vector2(400, 330))
 	var near: Slot = null
 	for sl in level.slots:
 		if sl.is_top and sl.color == RED and sl.position.x < 300.0:

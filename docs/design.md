@@ -1,30 +1,44 @@
-# Rope Untangle - Design (v1, decisions locked 12 Dec 2026)
+# Rope Untangle - Design (v1, decisions locked 12 Dec 2026; GATE 1 playtest changes 12 Dec 2026)
 
 ## Pitch
-Untangle coloured ropes and drop their pins into matching slots. No lives, no timers, no pop-up offers, no forced tutorials.
+Untangle coloured ropes and drop their pins into matching slots. No lives, no countdown timers, no pop-up offers, no forced tutorials. A count-up timer only decides the optional stars; it can never fail a level.
 
 ## Core loop
 1. A level shows several coloured ropes, tangled, each with a pin at both ends.
 2. The player drags pins around. Ropes follow physically.
 3. **Win:** every pin sits in a slot of its colour **and** no ropes cross.
-4. Win screen (stars + next level). The player can never fail; a **Reset** button restarts the level instantly. No undo.
+4. Win screen (finish time, stars + next level). The player can never fail; a **Reset** button restarts the level instantly (and resets the timer). No undo.
 
 ## Screen layout (portrait)
 - Coloured slot rows at the top and bottom of the play area. A pin may go in **any slot of its colour, top or bottom**.
-- Play area in the middle; Reset and Pause buttons in a corner.
+- Play area in the middle; Reset and Pause buttons in a corner. The count-up timer (m:ss) sits top-left.
 - Banner ad strip at the very bottom, below the play area (never overlapping it).
 
 ## Rope rules
 - **Fixed length.** A rope never stretches (except elastic ropes). Dragging beyond reach pulls the rope taut and drags what it's tangled with.
-- **Collision.** Ropes are solid: they cannot pass through each other.
+- **Rope length.** A rope is just long enough to reach from a top slot to a bottom slot of its colour (the shortest such pair) plus 5% slack.
+- **Weight.** Ropes feel heavy and move a little slowly: they don't whip, and fast drags never push a rope through another rope or a pin.
+- **Collision.** Ropes are solid: they cannot pass through each other, or through themselves (a rope can't loop through or over itself). Only the end of a rope being dragged may pass over its own rope while held.
+- **Pins block ropes.** A resting pin is solid: a rope cannot pass over it and gets caught around it, so the pin has to be dragged out of the way. Only a pin being dragged passes over ropes.
 - **Layering.** Where ropes cross, one is on top. Dragging a rope that is underneath drags against the rope(s) lying on it.
 - **Crossings are persistent.** Grabbing, tapping or dragging a pin never changes the over/under order of crossings that already exist. A tap with no drag changes nothing at all.
 - **Held pin travels over ropes.** Only the held pin itself (not its rope) moves above other ropes. When it is dragged across another rope, that *new* crossing has the dragged rope on top.
-- **Removing a crossing.** A crossing only disappears when it slides off the end of a rope - e.g. to free a rope trapped underneath, the player must pull its end back out through the crossing (under the other rope), or move the other rope's end out of the way. Because every rope has free ends, every tangle is still solvable.
+- **Removing a crossing.** A crossing only disappears when it slides off the end of a rope, and because pins block ropes that only happens while that end's pin is being dragged. Crossings never vanish by peeling a rope off sideways. Because every rope has free ends, every tangle is still solvable.
+  - **Pull out from under (threading).** A rope trapped under another is freed by dragging its end back through the crossing, under the other rope. The end is drawn under that rope while it passes, and its slack slides out underneath.
+  - **Pull back over.** A rope lying on top of another is freed by dragging its end back over that rope; the slack slides off over the top.
+  - Dragging an end across a rope it isn't already crossing makes a new crossing with the dragged rope on top.
+  - Letting go part-way through leaves whatever is still under (or over) the other rope as ordinary crossings.
 - **Full control.** Any pin can be grabbed at any time (unless its type says otherwise). Bad moves can make the tangle worse.
 
-## Stars
-- 1-3 stars per level based on number of moves (pin drops) vs the level's par. Purely optional bragging rights - never required to progress, never fail the level.
+## Timer & stars
+- A count-up timer starts on the player's first real drag (not on a tap) and stops when the level is solved. It never fails or limits a level, and Reset sets it back to 0:00.
+- 1-3 stars per level from the finish time vs the level's two star times: at or under the first = 3 stars, at or under the second = 2 stars, otherwise 1. Every win earns at least 1 star. Purely optional bragging rights - never required to progress.
+- There is no move counter.
+- Level 1: 3 stars under 1:00, 2 stars under 2:00 (to tune in playtests).
+
+## Level 1
+- Three ropes: red, blue and green. Red is a U with blue zig-zagging through it (red on top at one crossing, blue at the other); green zig-zags down the right side with its end lying over red's U. Three crossings at the start.
+- Slots, left to right - top: blue, red, green, red; bottom: blue, blue, red, green. Solved, the ropes run side by side: blue, red, green.
 
 ## Pins
 | Pin | Behaviour | Unlocks at |
@@ -72,4 +86,4 @@ Working title "rope-untangle"; real name decided before the store listing.
 
 ## Still open
 - [ ] Pin types #5 and #6.
-- [ ] Star par values per level (set by generator from scramble length, tune in playtests).
+- [ ] Star times per level (set by generator from scramble length, tune in playtests).

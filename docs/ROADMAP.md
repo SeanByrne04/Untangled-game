@@ -21,12 +21,13 @@ Rules for working through this file are in CLAUDE.md ("Workflow"). In short: go 
   - Playtest 1 fixes (Sean's picks): ~~rope length = distance between its two target slots x 1.13~~ (replaced in playtest 2); ropes solid to themselves (only the held pin's lifted end may pass over its own rope); a hook bunched at a rope end slips off it; pins drawn under the rope they're going under; a pin touching any part of a free slot locks into it (stays locked even if the rope can't pull it fully to the centre).
   - Playtest 2 fixes: rope length = shortest top-slot-to-bottom-slot distance of its colour x 1.05 (~958 px); heavier, slower ropes (damping 0.93, pin max 6 px/substep, point speed cap 7 px/substep); resting pins are solid - ropes can't pass over them, only a moving pin passes over ropes; overlaps not made by the held end are pushed back out, never become crossings; a half-threaded rope left at rest turns into ordinary crossings. Desktop stress step now ~6 ms.
   - Playtest 3 fix: pulling the held end back over a rope its rope already lies on releases that crossing (over-pass, mirror of threading under) instead of stacking a second crossing that jammed.
+  - Before Phase 2 (Sean): moves counter replaced by a count-up timer that decides 1-3 stars (level 1: 3 under 1:00, 2 under 2:00); level 1 gets a third (green) rope and green slots. design.md and README updated.
 
 ## Phase 2 - Levels and win flow
-- [ ] 2.1 Level file format (JSON in `new-game-project/levels/`): ropes (colour, length, start path, pin types), slots, initial crossings (over/under), par moves, seed, `hand_edited` flag.
+- [ ] 2.1 Level file format (JSON in `new-game-project/levels/`): ropes (colour, length, start path, pin types), slots, initial crossings (over/under), star times (3-star and 2-star finish times), seed, `hand_edited` flag.
 - [ ] 2.2 Level loader; current prototype becomes `level_001`.
 - [ ] 2.3 Move counter (pin drops), Reset button, win check only when settled.
-- [ ] 2.4 Level-complete screen: 1-3 stars vs par, Next / Replay.
+- [ ] 2.4 Level-complete screen: finish time, 1-3 stars vs the level's star times, Next / Replay.
 - [ ] 2.5 Five hand-made test levels with rising difficulty (2-4 ropes).
 - **GATE 2** - Sean plays levels 1-5.
 
@@ -41,7 +42,7 @@ Rules for working through this file are in CLAUDE.md ("Workflow"). In short: go 
 
 ## Phase 4 - Level generator and 100 levels
 - [ ] 4.1 Headless generator (level-generator skill): scramble from solved state, sanity-check, reject trivial levels.
-- [ ] 4.2 Par moves calculated per level.
+- [ ] 4.2 Star times calculated per level.
 - [ ] 4.3 Difficulty curve: milestone every 15 levels (15, 30, 45, 60, 75, 90), 2-3 easy levels after each, breather every ~10.
 - [ ] 4.4 Generate levels 1-100 (levels using pins #5/#6 stay as placeholders until 3.6 is done).
 - [ ] 4.5 Debug-only level select to jump to any level.

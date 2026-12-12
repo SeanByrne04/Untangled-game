@@ -17,19 +17,28 @@ const ROPE_THICKNESS: float = 20.0
 ## A rope is just long enough to reach from a top slot to a bottom slot of its colour
 ## (the shortest such pair), times this for a little slack.
 const ROPE_SLACK: float = 1.05
-const TOP_COLORS: Array[Color] = [RED, BLUE, RED, BLUE]
-const BOTTOM_COLORS: Array[Color] = [BLUE, RED, BLUE, RED]
+## Slot colours, left to right. In the solved board the ropes run side by side:
+## blue, red, green.
+const TOP_COLORS: Array[Color] = [BLUE, RED, GREEN, RED]
+const BOTTOM_COLORS: Array[Color] = [BLUE, BLUE, RED, GREEN]
+## Level 1 star times (seconds): 3 stars at or under the first, 2 at or under the second,
+## otherwise 1. Phase 2 moves these into each level's file.
+const STAR_TIMES: Array[float] = [60.0, 120.0]
 ## A touch only grabs a pin after the finger travels this far (px). Taps do nothing.
 const DRAG_THRESHOLD: float = 10.0
 
 const RED: Color = Color("#e5484d")
 const BLUE: Color = Color("#3e7bfa")
+const GREEN: Color = Color("#30a46c")
 const BOARD: Color = Color("#f6f5f2")
 
 var world: RopeWorld
 var overlay: DebugOverlay
 var slots: Array[Slot] = []
-var moves: int = 0
+## Count-up timer (seconds). Starts on the first real drag, stops on the win. It never
+## fails a level; it only decides the optional stars.
+var elapsed: float = 0.0
+var timer_started: bool = false
 var won: bool = false
 
 var _slot_layer: Node2D
@@ -40,7 +49,8 @@ var _held_touch: int = -1
 var _pending_pin: Pin
 var _pending_start: Vector2 = Vector2.ZERO
 var _active_touches: Dictionary = {}
-var _moves_label: Label
+var _timer_label: Label
+var _stars: StarRow
 var _win_label: Label
 
 
@@ -81,8 +91,8 @@ func _add_slot(pos: Vector2, color: Color, is_top: bool) -> void:
 
 
 ## The starting tangle. Red is a U; blue zig-zags through it, so they cross twice:
-## red on top at the upper crossing, blue on top at the lower one. Each rope is scaled to
-## top_to_bottom_length() of its colour.
+## red on top at the upper crossing, blue on top at the lower one. Green zig-zags down the
+## right side and its end dips into red's U, lying over red's right side. Each rope is scaled to top_to_bottom_length() of its colour.
 static func default_specs() -> Array[Dictionary]:
 	return [
 		{
@@ -97,6 +107,12 @@ static func default_specs() -> Array[Dictionary]:
 			"path": PackedVector2Array([Vector2(290, 330), Vector2(450, 590), Vector2(280, 720), Vector2(450, 910), Vector2(330, 990)]),
 			"length": top_to_bottom_length(BLUE),
 			"height": 1.0,
+		},
+		{
+			"color": GREEN,
+			"path": PackedVector2Array([Vector2(500, 720), Vector2(640, 690), Vector2(700, 580), Vector2(570, 480), Vector2(700, 380), Vector2(570, 280), Vector2(690, 210)]),
+			"length": top_to_bottom_length(GREEN),
+			"height": 3.0,
 		},
 	]
 
@@ -132,7 +148,7 @@ static func fit_path(path: PackedVector2Array, length: float) -> PackedVector2Ar
 ## with three wavy vertical ropes - 6 ropes, 9 crossings. `span` is each rope's straight
 ## length in px: 270 gives ~30 points per rope (the rope-physics target), 600 gives ~65.
 static func stress_specs(span: float = 270.0) -> Array[Dictionary]:
-	var colors: Array[Color] = [RED, BLUE, Color("#30a46c"), Color("#f5a524"), Color("#8e4ec6"), Color("#e5732a")]
+	var colors: Array[Color] = [RED, BLUE, GREEN, Color("#f5a524"), Color("#8e4ec6"), Color("#e5732a")]
 	var specs: Array[Dictionary] = []
 	var gap: float = span / 3.0
 	var centre: Vector2 = Vector2(360.0, 640.0)
@@ -172,7 +188,8 @@ func build_from_specs(specs: Array[Dictionary]) -> void:
 	world.clear()
 	for slot in slots:
 		slot.occupant = null
-	moves = 0
+	elapsed = 0.0
+	timer_started = false
 	won = false
 	_held_touch = -1
 	_pending_pin = null
@@ -200,6 +217,31 @@ func _physics_process(delta: float) -> void:
 	if not won and is_solved():
 		won = true
 		_update_hud()
+	tick_timer(delta)
+
+
+## Advances the timer once the player has started moving pins, until the level is won.
+func tick_timer(delta: float) -> void:
+	if not timer_started and world.held_pin != null:
+		timer_started = true
+	if timer_started and not won:
+		elapsed += delta
+		_update_timer_label()
+
+
+## Stars for a finish time: 3 at or under STAR_TIMES[0], 2 at or under STAR_TIMES[1],
+## otherwise 1. Every win earns at least one star.
+static func stars_for(seconds: float) -> int:
+	if seconds <= STAR_TIMES[0]:
+		return 3
+	if seconds <= STAR_TIMES[1]:
+		return 2
+	return 1
+
+
+static func format_time(seconds: float) -> String:
+	var whole: int = int(seconds)
+	return "%d:%02d" % [whole / 60, whole % 60]
 
 
 ## Win: every pin in a slot of its colour (top or bottom) and no ropes cross
@@ -280,8 +322,6 @@ func _drop_held() -> void:
 		return
 	world.release()
 	_try_snap(pin)
-	moves += 1
-	_update_hud()
 
 
 func _try_snap(pin: Pin) -> void:
@@ -305,11 +345,11 @@ func _try_snap(pin: Pin) -> void:
 func _build_hud() -> void:
 	var layer: CanvasLayer = CanvasLayer.new()
 	add_child(layer)
-	_moves_label = Label.new()
-	_moves_label.position = Vector2(24, 22)
-	_moves_label.add_theme_font_size_override("font_size", 30)
-	_moves_label.add_theme_color_override("font_color", Color("#333333"))
-	layer.add_child(_moves_label)
+	_timer_label = Label.new()
+	_timer_label.position = Vector2(24, 18)
+	_timer_label.add_theme_font_size_override("font_size", 36)
+	_timer_label.add_theme_color_override("font_color", Color("#333333"))
+	layer.add_child(_timer_label)
 
 	var reset: Button = Button.new()
 	reset.text = "Reset"
@@ -330,8 +370,20 @@ func _build_hud() -> void:
 	_win_label.add_theme_constant_override("outline_size", 12)
 	layer.add_child(_win_label)
 
+	_stars = StarRow.new()
+	_stars.position = Vector2(0, 670)
+	_stars.size = Vector2(VIEW_SIZE.x, 90)
+	_stars.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(_stars)
+
+
+func _update_timer_label() -> void:
+	_timer_label.text = format_time(elapsed)
+
 
 func _update_hud() -> void:
-	_moves_label.text = "Moves: %d" % moves
-	_win_label.text = "Solved in %d moves!" % moves if won else ""
+	_update_timer_label()
+	_win_label.text = "Solved in %s!" % format_time(elapsed) if won else ""
 	_win_label.visible = won
+	_stars.earned = stars_for(elapsed) if won else 0
+	_stars.visible = won
