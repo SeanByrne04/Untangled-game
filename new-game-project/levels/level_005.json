@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "id": "level_005",
   "seed": 13,
   "hand_edited": true,
@@ -9,24 +9,68 @@
     120.0,
     240.0
   ],
-  "slots": {
-    "top": [
-      "yellow",
-      "red",
-      "blue",
-      "green"
-    ],
-    "bottom": [
-      "yellow",
-      "red",
-      "blue",
-      "green"
-    ]
-  },
+  "slots": [
+    {
+      "color": "yellow",
+      "at": [
+        135.0,
+        160
+      ]
+    },
+    {
+      "color": "red",
+      "at": [
+        285.0,
+        160
+      ]
+    },
+    {
+      "color": "blue",
+      "at": [
+        435.0,
+        160
+      ]
+    },
+    {
+      "color": "green",
+      "at": [
+        585.0,
+        160
+      ]
+    },
+    {
+      "color": "yellow",
+      "at": [
+        135.0,
+        1060
+      ]
+    },
+    {
+      "color": "red",
+      "at": [
+        285.0,
+        1060
+      ]
+    },
+    {
+      "color": "blue",
+      "at": [
+        435.0,
+        1060
+      ]
+    },
+    {
+      "color": "green",
+      "at": [
+        585.0,
+        1060
+      ]
+    }
+  ],
   "ropes": [
     {
       "color": "yellow",
-      "length": "auto",
+      "length": 945.0,
       "pins": [
         "standard",
         "standard"
@@ -232,7 +276,7 @@
     },
     {
       "color": "red",
-      "length": "auto",
+      "length": 945.0,
       "pins": [
         "standard",
         "standard"
@@ -434,7 +478,7 @@
     },
     {
       "color": "blue",
-      "length": "auto",
+      "length": 945.0,
       "pins": [
         "standard",
         "standard"
@@ -640,7 +684,7 @@
     },
     {
       "color": "green",
-      "length": "auto",
+      "length": 945.0,
       "pins": [
         "standard",
         "standard"

@@ -12,17 +12,37 @@ extends SceneTree
 
 const DT: float = 1.0 / 60.0
 const FRAMES_PER_WAYPOINT: int = 30
-## How far (px) every end is pulled in off its slot before the scramble.
-const NUDGE: float = 80.0
 
-## Each recipe: colours (left to right, the same for the top and bottom rows; rope k runs
-## from top slot k to bottom slot k), star times, difficulty, scramble moves and the wanted
-## number of starting crossings [min, max].
+## Each recipe: ropes, each with its solved route [[x, y], ...] - the first and last points
+## are its two slots, and the points between let it bend (round the board edge, say). The
+## rope's length is the route's length times Level.ROPE_SLACK. Also: star times,
+## difficulty and the wanted number of starting crossings [min, max]. Every pin end is
+## dragged once in the scramble, in random order, across another rope.
 const RECIPES: Dictionary = {
-	2: {"colors": ["red", "blue", "green"], "star_times": [60, 120], "difficulty": 2, "moves": 2, "crossings": [3, 4]},
-	3: {"colors": ["blue", "green", "red"], "star_times": [75, 150], "difficulty": 3, "moves": 5, "crossings": [4, 5]},
-	4: {"colors": ["red", "blue", "green", "yellow"], "star_times": [90, 180], "difficulty": 4, "moves": 4, "crossings": [5, 6]},
-	5: {"colors": ["yellow", "red", "blue", "green"], "star_times": [120, 240], "difficulty": 5, "moves": 6, "crossings": [6, 8]},
+	2: {"star_times": [75, 150], "difficulty": 2, "crossings": [4, 6], "ropes": [
+		{"color": "red", "route": [[150, 180], [420, 180]]},
+		{"color": "blue", "route": [[600, 180], [600, 1060]]},
+		{"color": "green", "route": [[150, 640], [420, 1060]]},
+	]},
+	3: {"star_times": [90, 180], "difficulty": 3, "crossings": [5, 7], "ropes": [
+		{"color": "red", "route": [[130, 180], [130, 1060]]},
+		{"color": "blue", "route": [[300, 180], [560, 180]]},
+		{"color": "yellow", "route": [[640, 330], [640, 1060]]},
+		{"color": "green", "route": [[300, 1060], [480, 700]]},
+	]},
+	4: {"star_times": [120, 240], "difficulty": 4, "crossings": [7, 10], "ropes": [
+		{"color": "blue", "route": [[240, 180], [70, 300], [70, 940], [240, 1060]]},
+		{"color": "red", "route": [[400, 180], [400, 1060]]},
+		{"color": "green", "route": [[560, 180], [650, 620]]},
+		{"color": "yellow", "route": [[650, 760], [560, 1060]]},
+	]},
+	5: {"star_times": [150, 300], "difficulty": 5, "crossings": [9, 13], "ropes": [
+		{"color": "red", "route": [[120, 180], [330, 180]]},
+		{"color": "blue", "route": [[480, 180], [650, 300], [650, 940], [480, 1060]]},
+		{"color": "green", "route": [[120, 330], [120, 1060]]},
+		{"color": "yellow", "route": [[270, 440], [330, 1060]]},
+		{"color": "purple", "route": [[420, 480], [520, 820]]},
+	]},
 }
 
 var level: Level
@@ -89,57 +109,81 @@ func _author(number: int) -> bool:
 func _scramble(number: int, recipe: Dictionary, seed: int) -> LevelData:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = seed
-	var names: PackedStringArray = PackedStringArray(recipe["colors"])
-	var colors: Array[Color] = []
-	for name in names:
-		colors.append(LevelData.COLORS[name])
-	level.build_slots(colors, colors)
-	var xs: Array[float] = Level.slot_xs(names.size())
-
-	# Untangled board: each rope a smooth S down its own column, ends NUDGE in from its slots
-	# (so no pin starts on a slot), wide enough to use up the rope's length.
+	var ropes: Array = recipe["ropes"]
+	var slot_list: Array[Dictionary] = []
+	var slot_data: Array[Dictionary] = []
 	var specs: Array[Dictionary] = []
-	for k in names.size():
-		var length: float = Level.top_to_bottom_length(colors[k], colors, colors)
-		specs.append({"color": colors[k], "path": _s_curve(xs[k], length), "length": length, "height": 1.0})
+	var lengths: Array[float] = []
+	var ends: Array[Vector2i] = []
+	for k in ropes.size():
+		var route: PackedVector2Array = _route(ropes[k])
+		var color: Color = LevelData.COLORS[ropes[k]["color"]]
+		for at in [route[0], route[route.size() - 1]]:
+			slot_list.append({"color": color, "at": at})
+			slot_data.append({"color": ropes[k]["color"], "at": at})
+		var length: float = _path_length(route) * Level.ROPE_SLACK
+		lengths.append(length)
+		specs.append({"color": color, "path": _with_slack(route, length), "height": 1.0})
+		ends.append(Vector2i(k, 0))
+		ends.append(Vector2i(k, 1))
+	level.build_slots(slot_list)
 	level.build_from_specs(specs)
 	_steps(60)
 	var world: RopeWorld = level.world
 
-	# Random moves: a different rope end each time, dragged sideways across 1-2 columns.
-	var ends: Array[Vector2i] = []
-	for k in names.size():
-		ends.append(Vector2i(k, 0))
-		ends.append(Vector2i(k, 1))
+	# Every end dragged once, in random order: 150-350 px in a random direction.
 	var solution: Array[Dictionary] = []
-	var moved: Dictionary = {}
-	for m in int(recipe["moves"]):
+	var area: Rect2 = LevelData.SLOT_AREA
+	while not ends.is_empty():
 		var pick: Vector2i = ends[rng.randi_range(0, ends.size() - 1)]
 		ends.erase(pick)
 		var rope: Rope = world.ropes[pick.x]
 		var pin: Pin = rope.pin_start if pick.y == 0 else rope.pin_end
 		var from: Vector2 = pin.position
-		var dir: float = 1.0 if from.x < 360.0 else -1.0
-		if rng.randf() < 0.25:
-			dir = -dir
-		var reach: float = rng.randf_range(240.0, 440.0)
-		var to_middle: float = 1.0 if pick.y == 0 else -1.0
-		var target: Vector2 = Vector2(
-			clampf(from.x + dir * reach, 80.0, 640.0),
-			clampf(from.y + to_middle * rng.randf_range(60.0, 320.0), 260.0, 950.0))
-		var mid: Vector2 = from.lerp(target, 0.5) + Vector2(0.0, rng.randf_range(-60.0, 60.0))
-		var waypoints: PackedVector2Array = PackedVector2Array([mid, target])
-		_drag(pin, waypoints, false)
+		# Across another rope, somewhere the rope can reach, at least 150 px away, clear of slots.
+		var anchor: Vector2 = world.other_pin(pin).position
+		var target: Vector2 = from
+		for _try in 200:
+			# Across another rope: a point on it, then past it on the side away from the pin.
+			var other: Rope = world.ropes[rng.randi_range(0, world.ropes.size() - 1)]
+			if other == rope:
+				continue
+			var i: int = rng.randi_range(other.point_count() / 5, other.point_count() * 4 / 5)
+			var on: Vector2 = other.points[i]
+			var n: Vector2 = (other.points[mini(i + 1, other.point_count() - 1)] - other.points[maxi(i - 1, 0)]).normalized().orthogonal()
+			if n.dot(from - on) > 0.0:
+				n = -n
+			var t: Vector2 = on + n * rng.randf_range(60.0, 160.0)
+			if not area.has_point(t) or t.distance_to(from) < 150.0 or t.distance_to(anchor) > rope.rest_length * 0.85:
+				continue
+			var on_slot: bool = false
+			for sl in slot_list:
+				if (sl["at"] as Vector2).distance_to(t) < Slot.SNAP_RADIUS + 20.0:
+					on_slot = true
+			if not on_slot:
+				target = t
+				break
+		var mid: Vector2 = from.lerp(target, 0.5) + Vector2(rng.randf_range(-60.0, 60.0), rng.randf_range(-60.0, 60.0))
+		_drag(pin, PackedVector2Array([mid, target]), false)
 		_steps(60)
-		_trace("scramble rope %d end %d" % [pick.x, pick.y], names)
-		moved[pick] = true
-		solution.push_front({"rope": pick.x, "end": pick.y, "path": PackedVector2Array([mid, _slot_point(xs, pick)])})
+
+		_trace("scramble rope %d end %d" % [pick.x, pick.y], _names(ropes))
+		var route: PackedVector2Array = _route(ropes[pick.x])
+		var slot_at: Vector2 = route[0] if pick.y == 0 else route[route.size() - 1]
+		solution.push_front({"rope": pick.x, "end": pick.y, "path": PackedVector2Array([mid, slot_at])})
+	# A pin that stopped short on a slot (rope taut) is nudged off it, trying 8 directions.
+	for pin in world.pins:
+		for sl in slot_list:
+			var at: Vector2 = sl["at"]
+			if pin.position.distance_to(at) >= Slot.SNAP_RADIUS + 5.0:
+				continue
+			var base: float = (pin.position - at).angle() if pin.position != at else 0.0
+			for d in 8:
+				var dir: Vector2 = Vector2.from_angle(base + TAU * d / 8.0)
+				_drag(pin, PackedVector2Array([(at + dir * (Slot.SNAP_RADIUS + 35.0)).clamp(area.position, area.end)]), false)
+				if pin.position.distance_to(at) >= Slot.SNAP_RADIUS + 5.0:
+					break
 	_settle()
-	# Ends the scramble never moved go straight back into their slots at the end.
-	for k in names.size():
-		for end in 2:
-			if not moved.has(Vector2i(k, end)):
-				solution.append({"rope": k, "end": end, "path": PackedVector2Array([_slot_point(xs, Vector2i(k, end))])})
 
 	var data: LevelData = LevelData.new()
 	data.id = "level_%03d" % number
@@ -148,46 +192,72 @@ func _scramble(number: int, recipe: Dictionary, seed: int) -> LevelData:
 	data.generator = "scramble_level.gd"
 	data.difficulty = recipe["difficulty"]
 	data.star_times = [float(recipe["star_times"][0]), float(recipe["star_times"][1])]
-	data.top_slots = names
-	data.bottom_slots = names
+	data.slots = slot_data
 	for k in world.ropes.size():
 		var rope: Rope = world.ropes[k]
-		var p: PackedVector2Array = PackedVector2Array()
-		for i in range(0, rope.point_count(), 2):
-			p.append(rope.points[i])
-		if (rope.point_count() - 1) % 2 != 0:
-			p.append(rope.points[rope.point_count() - 1])
-		data.ropes.append({"color": names[k], "path": p, "length": -1.0, "pins": PackedStringArray(["standard", "standard"])})
+		# Every point, so the level reloads with exactly the same crossings.
+		data.ropes.append({"color": ropes[k]["color"], "path": rope.points.duplicate(), "length": snappedf(lengths[k], 0.1), "pins": PackedStringArray(["standard", "standard"])})
 	for c in world.crossings:
 		data.crossings.append({"over": world.ropes.find(c.top), "under": world.ropes.find(c.bottom()), "at": c.point})
 	data.solution = solution
 	return data
 
 
-## A 1.5-wave S from NUDGE below the top slot row to NUDGE above the bottom row at column
-## `x`, with its sideways swing chosen so the curve is `length` long.
-func _s_curve(x: float, length: float) -> PackedVector2Array:
+func _route(r: Dictionary) -> PackedVector2Array:
+	var route: PackedVector2Array = PackedVector2Array()
+	for p in r["route"]:
+		route.append(Vector2(p[0], p[1]))
+	return route
+
+
+func _names(ropes: Array) -> PackedStringArray:
+	var names: PackedStringArray = PackedStringArray()
+	for r in ropes:
+		names.append(r["color"])
+	return names
+
+
+func _path_length(path: PackedVector2Array) -> float:
+	var total: float = 0.0
+	for i in range(1, path.size()):
+		total += path[i - 1].distance_to(path[i])
+	return total
+
+
+## `route` resampled, with a gentle sideways bulge (toward the board centre) so its length
+## is `length`: the solved rope has its slack, and its ends stay on its slots.
+func _with_slack(route: PackedVector2Array, length: float) -> PackedVector2Array:
+	var total: float = _path_length(route)
+	var n: int = maxi(8, int(total / 20.0))
+	var base: PackedVector2Array = PackedVector2Array()
+	var normals: PackedVector2Array = PackedVector2Array()
+	for s in n + 1:
+		var d: float = total * s / n
+		var acc: float = 0.0
+		for i in range(1, route.size()):
+			var seg: float = route[i - 1].distance_to(route[i])
+			if acc + seg >= d - 0.001 or i == route.size() - 1:
+				var t: float = clampf((d - acc) / maxf(seg, 0.001), 0.0, 1.0)
+				base.append(route[i - 1].lerp(route[i], t))
+				normals.append((route[i] - route[i - 1]).normalized().orthogonal())
+				break
+			acc += seg
+	if normals[n / 2].dot(Level.VIEW_SIZE * 0.5 - base[n / 2]) < 0.0:
+		for i in normals.size():
+			normals[i] = -normals[i]
 	var lo: float = 0.0
-	var hi: float = 200.0
-	var path: PackedVector2Array = PackedVector2Array()
+	var hi: float = 300.0
+	var out: PackedVector2Array = base
 	for _i in 30:
 		var amp: float = (lo + hi) * 0.5
-		path = PackedVector2Array()
-		for s in 41:
-			var t: float = s / 40.0
-			path.append(Vector2(x + amp * sin(TAU * 0.75 * t), lerpf(Level.TOP_SLOT_Y + NUDGE, Level.BOTTOM_SLOT_Y - NUDGE, t)))
-		var total: float = 0.0
-		for i in range(1, path.size()):
-			total += path[i - 1].distance_to(path[i])
-		if total < length:
+		out = PackedVector2Array()
+		for s in n + 1:
+			out.append(base[s] + normals[s] * amp * sin(PI * float(s) / float(n)))
+		if _path_length(out) < length:
 			lo = amp
 		else:
 			hi = amp
-	return path
-
-
-func _slot_point(xs: Array[float], end: Vector2i) -> Vector2:
-	return Vector2(xs[end.x], Level.TOP_SLOT_Y if end.y == 0 else Level.BOTTOM_SLOT_Y)
+	return out
 
 
 ## Reloads the saved file and replays its solution: "solves", or why not.
@@ -203,7 +273,9 @@ func _verify(number: int, path: String) -> String:
 		for slot in level.slots:
 			if pin.position.distance_to(slot.position) < Slot.SNAP_RADIUS:
 				return "a pin starts on a slot"
-	var names: PackedStringArray = loaded.top_slots
+	var names: PackedStringArray = PackedStringArray()
+	for r in loaded.ropes:
+		names.append(r["color"])
 	for step in loaded.solution:
 		var r: Rope = world.ropes[step["rope"]]
 		_drag(r.pin_start if step["end"] == 0 else r.pin_end, step["path"], true)

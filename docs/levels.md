@@ -4,19 +4,19 @@ One JSON file per level in `new-game-project/levels/`, named `level_NNN.json` (`
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "id": "level_001",
   "seed": 0,
   "hand_edited": true,
   "generator": "hand",
   "difficulty": 1,
   "star_times": [60, 120],
-  "slots": {
-    "top":    ["blue", "red", "green", "red"],
-    "bottom": ["blue", "blue", "red", "green"]
-  },
+  "slots": [
+    {"color": "red", "at": [150, 180]},
+    {"color": "red", "at": [420, 180]}
+  ],
   "ropes": [
-    {"color": "red", "length": "auto", "pins": ["standard", "standard"],
+    {"color": "red", "length": 300.5, "pins": ["standard", "standard"],
      "path": [[170, 470], [560, 470], [560, 800], [170, 800]]}
   ],
   "crossings": [
@@ -27,16 +27,16 @@ One JSON file per level in `new-game-project/levels/`, named `level_NNN.json` (`
 
 | Field | Meaning |
 |---|---|
-| `version` | Format version, currently `1`. |
+| `version` | Format version, currently `2` (v2: slots anywhere; v1 had top/bottom rows). |
 | `id` | Level name, normally the file name without `.json`. |
 | `seed` | Seed the generator used (0 for hand-made levels), so a level can be regenerated. |
 | `hand_edited` | `true` = Sean made or edited it by hand. **Generators must never overwrite a level with `hand_edited: true`.** |
 | `generator` | What made it (`hand`, or a generator name and version). |
 | `difficulty` | Rough difficulty score for ordering (1 = easiest). |
 | `star_times` | `[3-star, 2-star]` finish times in seconds. Slower than the 2-star time = 1 star. |
-| `slots.top` / `slots.bottom` | Slot colours left to right. Slots are spaced evenly across the board. Every pin needs a slot of its colour. |
+| `slots[]` | Each slot's colour and centre `at` (board pixels), anywhere on the board: centres inside x 50-670, y 130-1130, at least 80 px apart. Every pin needs a slot of its colour. |
 | `ropes[].color` | Colour name: `red`, `blue`, `green`, `yellow`, `purple`, `orange`. |
-| `ropes[].length` | Rope length in px, or `"auto"` = shortest top-slot-to-bottom-slot distance for its colour x 1.05 (design rule). |
+| `ropes[].length` | Rope length in px - for authored levels, the rope's solved route between its two slots x 1.05 (design rule). `"auto"` = the two slots of its colour furthest apart x 1.05. |
 | `ropes[].pins` | Pin type at each end, start first: currently only `standard`. |
 | `ropes[].path` | Starting shape, start pin first, in board pixels (720 x 1280 portrait). Scaled about its centre to the rope's length. |
 | `crossings[]` | Starting over/under: rope `over` lies on top of rope `under` at the crossing nearest `at`. Crossings not listed default to the later rope (higher index) on top. |
@@ -45,7 +45,7 @@ One JSON file per level in `new-game-project/levels/`, named `level_NNN.json` (`
 Rope order is also the starting draw order (later ropes drawn above earlier ones).
 
 ## Making levels
-`tools/scramble_level.gd` makes a level from a recipe (colours, scramble moves, wanted crossing count, star times): it lays out the untangled board, drags pins over other ropes in the simulation, saves the tangle, then reloads the file and replays the saved solution (the scramble undone). Seeds are tried in order until one gives the wanted crossings and really solves; the seed is saved in the file.
+`tools/scramble_level.gd` makes a level from a recipe (each rope's colour and solved route between its two slots - the route may bend round the board - plus the wanted crossing count and star times): it lays out the solved board, drags every pin once across another rope in the simulation, saves the tangle, then reloads the file and replays the saved solution (the scramble undone). Seeds are tried in order until one gives the wanted crossings and really solves; the seed is saved in the file.
 
 ```
 godot --headless --path new-game-project -s res://tools/scramble_level.gd -- --level=3 --force

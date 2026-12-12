@@ -4,7 +4,10 @@ extends RefCounted
 ## docs/levels.md. Parsing never throws: problems are collected in `errors`, and a level
 ## with errors must not be played.
 
-const FORMAT_VERSION: int = 1
+const FORMAT_VERSION: int = 2
+## Slots must sit inside this part of the board (centres), and at least SLOT_GAP apart.
+const SLOT_AREA: Rect2 = Rect2(50.0, 130.0, 620.0, 1000.0)
+const SLOT_GAP: float = 80.0
 ## Rope / slot colours a level may use, by name.
 const COLORS: Dictionary = {
 	"red": Color("#e5484d"),
@@ -24,9 +27,8 @@ var generator: String = ""
 var difficulty: int = 0
 ## [3-star time, 2-star time] in seconds, ascending.
 var star_times: Array[float] = []
-## Slot colour names, left to right.
-var top_slots: PackedStringArray = PackedStringArray()
-var bottom_slots: PackedStringArray = PackedStringArray()
+## Each: {color: String, at: Vector2} - anywhere on the board.
+var slots: Array[Dictionary] = []
 ## Each: {color: String, path: PackedVector2Array, length: float (<= 0 = auto), pins: PackedStringArray}
 var ropes: Array[Dictionary] = []
 ## Each: {over: int, under: int, at: Vector2} (rope indices).
@@ -68,12 +70,23 @@ static func from_dict(d: Dictionary) -> LevelData:
 	else:
 		level.star_times = [float(times[0]), float(times[1])]
 
-	var slots: Dictionary = d.get("slots", {})
-	level.top_slots = PackedStringArray(slots.get("top", []))
-	level.bottom_slots = PackedStringArray(slots.get("bottom", []))
-	for name in level.top_slots + level.bottom_slots:
-		if not COLORS.has(name):
-			level.errors.append("unknown slot colour '%s'" % name)
+	var slot_list: Variant = d.get("slots", [])
+	if not slot_list is Array:
+		level.errors.append("slots must be a list of {color, at}")
+		slot_list = []
+	for sl in slot_list:
+		var name: String = str(sl.get("color", ""))
+		var at: Array = sl.get("at", [])
+		if not COLORS.has(name) or at.size() != 2:
+			level.errors.append("bad slot %s" % str(sl))
+			continue
+		var pos: Vector2 = Vector2(float(at[0]), float(at[1]))
+		if not SLOT_AREA.has_point(pos):
+			level.errors.append("slot at %s is off the board" % pos)
+		for other in level.slots:
+			if (other["at"] as Vector2).distance_to(pos) < SLOT_GAP:
+				level.errors.append("slots at %s and %s overlap" % [other["at"], pos])
+		level.slots.append({"color": name, "at": pos})
 
 	var rope_list: Array = d.get("ropes", [])
 	if rope_list.is_empty():
@@ -102,7 +115,10 @@ static func from_dict(d: Dictionary) -> LevelData:
 			"pins": pins,
 		})
 		# Every pin needs a slot of its colour somewhere.
-		var free: int = level.top_slots.count(color) + level.bottom_slots.count(color)
+		var free: int = 0
+		for sl in level.slots:
+			if sl["color"] == color:
+				free += 1
 		var needed: int = 0
 		for other in rope_list:
 			if str(other.get("color", "")) == color:
@@ -131,6 +147,17 @@ static func from_dict(d: Dictionary) -> LevelData:
 	return level
 
 
+## Default rope length for `color`: the two slots of that colour furthest apart, times
+## `slack`. 0 if there are fewer than two.
+func auto_length(color: String, slack: float) -> float:
+	var best: float = 0.0
+	for i in slots.size():
+		for j in range(i + 1, slots.size()):
+			if slots[i]["color"] == color and slots[j]["color"] == color:
+				best = maxf(best, (slots[i]["at"] as Vector2).distance_to(slots[j]["at"]))
+	return best * slack
+
+
 func is_valid() -> bool:
 	return errors.is_empty()
 
@@ -147,6 +174,10 @@ func to_dict() -> Dictionary:
 			"pins": Array(r["pins"]),
 			"path": path,
 		})
+	var slot_list: Array = []
+	for sl in slots:
+		var at: Vector2 = sl["at"]
+		slot_list.append({"color": sl["color"], "at": [snappedf(at.x, 0.1), snappedf(at.y, 0.1)]})
 	var cross_list: Array = []
 	for c in crossings:
 		var at: Vector2 = c["at"]
@@ -165,7 +196,7 @@ func to_dict() -> Dictionary:
 		"generator": generator,
 		"difficulty": difficulty,
 		"star_times": star_times,
-		"slots": {"top": Array(top_slots), "bottom": Array(bottom_slots)},
+		"slots": slot_list,
 		"ropes": rope_list,
 		"crossings": cross_list,
 		"solution": steps,

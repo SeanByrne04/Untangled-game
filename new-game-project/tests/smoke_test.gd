@@ -54,9 +54,9 @@ func _run() -> void:
 func _test_level_format() -> void:
 	print("Level file format")
 	var good: Dictionary = {
-		"version": 1, "id": "t", "seed": 7, "hand_edited": true, "generator": "hand", "difficulty": 2,
+		"version": 2, "id": "t", "seed": 7, "hand_edited": true, "generator": "hand", "difficulty": 2,
 		"star_times": [40, 90],
-		"slots": {"top": ["red", "blue"], "bottom": ["blue", "red"]},
+		"slots": [{"color": "red", "at": [200, 200]}, {"color": "blue", "at": [500, 200]}, {"color": "blue", "at": [200, 1000]}, {"color": "red", "at": [500, 1000]}],
 		"ropes": [
 			{"color": "red", "length": "auto", "pins": ["standard", "standard"], "path": [[200, 400], [500, 700]]},
 			{"color": "blue", "length": 800, "path": [[500, 400], [200, 700]]},
@@ -66,15 +66,17 @@ func _test_level_format() -> void:
 	var data: LevelData = LevelData.from_dict(good)
 	_check(data.is_valid(), "a well-formed level parses (%s)" % ", ".join(data.errors))
 	_check(data.ropes.size() == 2 and data.ropes[0]["length"] < 0.0 and data.ropes[1]["length"] == 800.0, "rope lengths: auto and fixed")
+	_check(absf(data.auto_length("red", 1.05) - Vector2(200, 200).distance_to(Vector2(500, 1000)) * 1.05) < 0.01,
+		"auto length: its colour's two furthest slots, plus slack")
 	_check(data.star_times == [40.0, 90.0] and data.seed == 7 and data.hand_edited, "star times, seed and hand_edited read")
 	var again: LevelData = LevelData.from_dict(JSON.parse_string(JSON.stringify(data.to_dict())))
 	_check(again.is_valid() and JSON.stringify(again.to_dict()) == JSON.stringify(data.to_dict()), "a level survives a save/load round trip")
 	var bad: Dictionary = good.duplicate(true)
 	bad["star_times"] = [90, 40]
 	bad["ropes"][0]["color"] = "pink"
-	bad["slots"]["top"] = ["red"]
+	bad["slots"] = [{"color": "red", "at": [200, 200]}, {"color": "red", "at": [230, 210]}, {"color": "blue", "at": [900, 200]}]
 	bad["crossings"] = [{"over": 0, "under": 0, "at": [0, 0]}]
-	_check(LevelData.from_dict(bad).errors.size() >= 4, "bad star times, colours, missing slots and crossings are reported (%s)" % ", ".join(LevelData.from_dict(bad).errors))
+	_check(LevelData.from_dict(bad).errors.size() >= 6, "bad star times, colours, overlapping, off-board and missing slots, crossings are reported (%s)" % ", ".join(LevelData.from_dict(bad).errors))
 
 
 func _test_level_files() -> void:
@@ -219,10 +221,9 @@ func _test_default_level() -> void:
 	_check(_max_stretch() < 1.03, "ropes keep length while idle (max stretch %.3f)" % _max_stretch())
 	_check(world.is_settled(), "board settles (max v %.3f)" % world.max_point_speed())
 	_check(not level.is_solved(), "not solved at start")
-	for rope in world.ropes:
-		var want: float = level.rope_length_for(rope.color)
-		_check(want >= (Level.BOTTOM_SLOT_Y - Level.TOP_SLOT_Y) * Level.ROPE_SLACK - 1.0 and absf(rope.rest_length - want) < 12.0,
-			"rope just reaches from a top slot to a bottom slot of its colour (%.0f, want ~%.0f)" % [rope.rest_length, want])
+	for k in world.ropes.size():
+		var want: float = level.data.ropes[k]["length"]
+		_check(absf(world.ropes[k].rest_length - want) < 12.0, "rope %d is the file's length (%.0f, want ~%.0f)" % [k, world.ropes[k].rest_length, want])
 
 	var tops_before: String = _crossing_top_names()
 	var heights_before: Array[float] = [red.base_height, blue.base_height]

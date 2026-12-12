@@ -35,6 +35,8 @@ Rules for working through this file are in CLAUDE.md ("Workflow"). In short: go 
 - [x] 2.5 Five hand-made test levels with rising difficulty (2-4 ropes).
   - Levels 1-5: 3, 3, 3, 4, 4 ropes; 3, 3, 4, 5, 8 starting crossings. Level 1 stays the 3-rope level Sean asked for, so there's no 2-rope level. Levels 2-5 made with `tools/scramble_level.gd` (scramble a solved board in the simulation, keep a seed whose saved solution really solves). Every level file stores a solution the smoke test replays.
 - **GATE 2** - Sean plays levels 1-5.
+  - Playtest 1 fixes: knot-diagram gaps where a rope crosses on top; a rope hooked round another keeps its U-bend visible beyond it (under at one crossing, over at the other). Level format v2: slots anywhere on the board, rope length from the solved route + 5% (design.md updated). "Ropes resting together get stuck" not reproduced yet (no stall in 272 probe drags across levels 1-5) - waiting on a concrete case from Sean.
+  - Harder levels with free slot positions and varied rope lengths are moved to 4.1/4.4: the scramble tool's yield on free-slot recipes was too low (0 usable of ~250 seeds), so the generator needs a better scramble/solver. Levels 1-5 stay as tested, converted to v2.
 
 ## Phase 3 - Pin types
 - [ ] 3.1 Base `Pin` class with hooks (pin-types skill).
@@ -46,10 +48,10 @@ Rules for working through this file are in CLAUDE.md ("Workflow"). In short: go 
 - **GATE 3** - Sean tries each new pin's milestone level.
 
 ## Phase 4 - Level generator and 100 levels
-- [ ] 4.1 Headless generator (level-generator skill): scramble from solved state, sanity-check, reject trivial levels.
+- [ ] 4.1 Headless generator (level-generator skill): scramble from solved state, sanity-check, reject trivial levels. Must support free slot positions, short ropes (top-top, bottom-bottom) and ropes routed round the board edge (Sean, GATE 2); start from `tools/scramble_level.gd`.
 - [ ] 4.2 Star times calculated per level.
 - [ ] 4.3 Difficulty curve: milestone every 15 levels (15, 30, 45, 60, 75, 90), 2-3 easy levels after each, breather every ~10.
-- [ ] 4.4 Generate levels 1-100 (levels using pins #5/#6 stay as placeholders until 3.6 is done).
+- [ ] 4.4 Generate levels 1-100, each a little harder than the last (Sean, GATE 2) (levels using pins #5/#6 stay as placeholders until 3.6 is done).
 - [ ] 4.5 Debug-only level select to jump to any level.
 - **GATE 4** - Sean plays a sample (e.g. 1, 10, 15, 16, 30, 50, 75, 100) and gives difficulty feedback.
 

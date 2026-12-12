@@ -1,4 +1,4 @@
-# Rope Untangle - Design (v1, decisions locked 12 Dec 2026; GATE 1 playtest changes 12 Dec 2026)
+# Rope Untangle - Design (v1, decisions locked 12 Dec 2026; GATE 1 and GATE 2 playtest changes 12 Dec 2026)
 
 ## Pitch
 Untangle coloured ropes and drop their pins into matching slots. No lives, no countdown timers, no pop-up offers, no forced tutorials. A count-up timer only decides the optional stars; it can never fail a level.
@@ -10,17 +10,19 @@ Untangle coloured ropes and drop their pins into matching slots. No lives, no co
 4. Win screen (finish time, stars + next level). The player can never fail; a **Reset** button restarts the level instantly (and resets the timer). No undo.
 
 ## Screen layout (portrait)
-- Coloured slot rows at the top and bottom of the play area. A pin may go in **any slot of its colour, top or bottom**.
+- Coloured slots can be **anywhere on the board** - each level places them (top, bottom, sides, middle). A pin may go in **any slot of its colour**. A rope's two target slots can be far apart (top to bottom) or close together (two top slots, two bottom slots).
 - Play area in the middle; Reset and Pause buttons in a corner. The count-up timer (m:ss) sits top-left.
 - Banner ad strip at the very bottom, below the play area (never overlapping it).
 
 ## Rope rules
 - **Fixed length.** A rope never stretches (except elastic ropes). Dragging beyond reach pulls the rope taut and drags what it's tangled with.
-- **Rope length.** A rope is just long enough to reach from a top slot to a bottom slot of its colour (the shortest such pair) plus 5% slack.
+- **Rope length.** Set by the level's solved end state: the length of the route the rope takes between its two slots when solved (which may bend, e.g. round the edge of the board) plus 5% slack. Without an authored route, it is the distance between the two slots of its colour furthest apart, plus 5%. So ropes vary: short ropes between neighbouring slots, long ones that run round the board.
 - **Weight.** Ropes feel heavy and move a little slowly: they don't whip, and fast drags never push a rope through another rope or a pin.
 - **Collision.** Ropes are solid: they cannot pass through each other, or through themselves (a rope can't loop through or over itself). Only the end of a rope being dragged may pass over its own rope while held.
 - **Pins block ropes.** A resting pin is solid: a rope cannot pass over it and gets caught around it, so the pin has to be dragged out of the way. Only a pin being dragged passes over ropes.
 - **Layering.** Where ropes cross, one is on top. Dragging a rope that is underneath drags against the rope(s) lying on it.
+- **Seeing over/under.** Crossings are drawn like a knot diagram: the rope underneath has a clear break either side of the rope on top.
+- **Hooks.** A rope that loops round another (under it, then back over it) keeps its U-bend visible beyond the other rope: under at one crossing, over at the other, with the bend showing on the far side - never folded up hidden under (or on top of) the other rope.
 - **Crossings are persistent.** Grabbing, tapping or dragging a pin never changes the over/under order of crossings that already exist. A tap with no drag changes nothing at all.
 - **Held pin travels over ropes.** Only the held pin itself (not its rope) moves above other ropes. When it is dragged across another rope, that *new* crossing has the dragged rope on top.
 - **Removing a crossing.** A crossing only disappears when it slides off the end of a rope, and because pins block ropes that only happens while that end's pin is being dragged. Crossings never vanish by peeling a rope off sideways. Because every rope has free ends, every tangle is still solvable.
@@ -35,10 +37,11 @@ Untangle coloured ropes and drop their pins into matching slots. No lives, no co
 - 1-3 stars per level from the finish time vs the level's two star times: at or under the first = 3 stars, at or under the second = 2 stars, otherwise 1. Every win earns at least 1 star. Purely optional bragging rights - never required to progress.
 - There is no move counter.
 - Level 1: 3 stars under 1:00, 2 stars under 2:00 (to tune in playtests).
+- Levels get a little harder every level: more ropes, more crossings, and more varied slot positions and rope lengths.
 
 ## Level 1
 - Three ropes: red, blue and green. Red is a U with blue zig-zagging through it (red on top at one crossing, blue at the other); green zig-zags down the right side with its end lying over red's U. Three crossings at the start.
-- Slots, left to right - top: blue, red, green, red; bottom: blue, blue, red, green. Solved, the ropes run side by side: blue, red, green.
+- Slots in a top and bottom row, left to right - top: blue, red, green, red; bottom: blue, blue, red, green. Solved, the ropes run side by side: blue, red, green. (Later levels place slots freely.)
 
 ## Pins
 | Pin | Behaviour | Unlocks at |

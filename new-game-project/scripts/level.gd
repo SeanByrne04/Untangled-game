@@ -17,8 +17,8 @@ const LEVELS_DIR: String = "res://levels/"
 ## Target rope segment length (px). Short segments keep ropes smooth (rope-physics skill).
 const SEGMENT_LENGTH: float = 10.0
 const ROPE_THICKNESS: float = 20.0
-## A rope is just long enough to reach from a top slot to a bottom slot of its colour
-## (the shortest such pair), times this for a little slack.
+## Slack on top of a rope's length: a level file's `auto` length is the two slots of the
+## rope's colour furthest apart times this; authored levels use the solved route times this.
 const ROPE_SLACK: float = 1.05
 ## Star times (seconds) for layouts that aren't loaded from a file (tests, stress layout).
 const DEFAULT_STAR_TIMES: Array[float] = [60.0, 120.0]
@@ -79,17 +79,13 @@ func _draw() -> void:
 	draw_rect(Rect2(0.0, VIEW_SIZE.y - BANNER_RESERVE, VIEW_SIZE.x, BANNER_RESERVE), Color(0, 0, 0, 0.04))
 
 
-## Replaces the slot rows: colours left to right.
-func build_slots(top: Array[Color], bottom: Array[Color]) -> void:
+## Replaces the board's slots. Each: {color: Color, at: Vector2}.
+func build_slots(slot_list: Array[Dictionary]) -> void:
 	for slot in slots:
 		slot.queue_free()
 	slots.clear()
-	var top_xs: Array[float] = slot_xs(top.size())
-	var bottom_xs: Array[float] = slot_xs(bottom.size())
-	for k in top.size():
-		_add_slot(Vector2(top_xs[k], TOP_SLOT_Y), top[k], true)
-	for k in bottom.size():
-		_add_slot(Vector2(bottom_xs[k], BOTTOM_SLOT_Y), bottom[k], false)
+	for sl in slot_list:
+		_add_slot(sl["at"], sl["color"], (sl["at"] as Vector2).y < VIEW_SIZE.y * 0.5)
 
 
 func _add_slot(pos: Vector2, color: Color, is_top: bool) -> void:
@@ -111,29 +107,6 @@ static func slot_xs(n: int) -> Array[float]:
 	for k in n:
 		xs.append(left + spacing * float(k))
 	return xs
-
-
-## Shortest distance from a top slot to a bottom slot of `color`, times ROPE_SLACK.
-static func top_to_bottom_length(color: Color, top: Array[Color], bottom: Array[Color]) -> float:
-	var top_xs: Array[float] = slot_xs(top.size())
-	var bottom_xs: Array[float] = slot_xs(bottom.size())
-	var best: float = INF
-	for i in top.size():
-		if top[i] != color:
-			continue
-		for j in bottom.size():
-			if bottom[j] == color:
-				best = minf(best, Vector2(top_xs[i], TOP_SLOT_Y).distance_to(Vector2(bottom_xs[j], BOTTOM_SLOT_Y)))
-	return best * ROPE_SLACK
-
-
-## top_to_bottom_length() for the slots on the board now.
-func rope_length_for(color: Color) -> float:
-	var top: Array[Color] = []
-	var bottom: Array[Color] = []
-	for slot in slots:
-		(top if slot.is_top else bottom).append(slot.color)
-	return top_to_bottom_length(color, top, bottom)
 
 
 ## `path` scaled about its centre so its length is `length`.
@@ -205,21 +178,20 @@ func load_level(index: int) -> bool:
 
 ## Lays out a parsed level: slots, ropes, starting crossings and star times.
 func apply_level_data(level_data: LevelData) -> void:
-	var top: Array[Color] = []
-	var bottom: Array[Color] = []
-	for name in level_data.top_slots:
-		top.append(LevelData.COLORS[name])
-	for name in level_data.bottom_slots:
-		bottom.append(LevelData.COLORS[name])
-	build_slots(top, bottom)
+	var slot_list: Array[Dictionary] = []
+	for sl in level_data.slots:
+		slot_list.append({"color": LevelData.COLORS[sl["color"]], "at": sl["at"]})
+	build_slots(slot_list)
 	var specs: Array[Dictionary] = []
 	for r in level_data.ropes:
 		var color: Color = LevelData.COLORS[r["color"]]
 		var length: float = r["length"]
+		var path: PackedVector2Array = r["path"]
 		specs.append({
+			"exact": length > 0.0 and path.size() == roundi(length / SEGMENT_LENGTH) + 1,
 			"color": color,
 			"path": r["path"],
-			"length": top_to_bottom_length(color, top, bottom) if length <= 0.0 else length,
+			"length": level_data.auto_length(r["color"], ROPE_SLACK) if length <= 0.0 else length,
 			"pins": r["pins"],
 			"height": 1.0,
 		})
@@ -286,9 +258,17 @@ func build_from_specs(specs: Array[Dictionary], crossing_tops: Array[Dictionary]
 	for k in specs.size():
 		var spec: Dictionary = specs[k]
 		var path: PackedVector2Array = spec["path"]
-		if spec.has("length"):
-			path = fit_path(path, spec["length"])
-		var rope: Rope = Rope.along_path(spec["color"], path, SEGMENT_LENGTH, ROPE_THICKNESS)
+		var rope: Rope
+		if spec.get("exact", false):
+			# The path is the rope's own points (an authored level): use them as they are.
+			rope = Rope.new(spec["color"], spec["length"], path.size(), ROPE_THICKNESS)
+			for i in path.size():
+				rope.points[i] = path[i]
+				rope.heights[i] = 0.0
+		else:
+			if spec.has("length"):
+				path = fit_path(path, spec["length"])
+			rope = Rope.along_path(spec["color"], path, SEGMENT_LENGTH, ROPE_THICKNESS)
 		var h: float = spec.get("height", 1.0)
 		var split: float = spec.get("height_from", 2.0)
 		var h_after: float = spec.get("height_after", h)
