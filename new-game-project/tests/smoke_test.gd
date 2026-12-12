@@ -46,6 +46,7 @@ func _run() -> void:
 	_test_slot_touch_locks()
 	_test_self_solid()
 	_test_pin_drawn_under()
+	_test_hook_bend_shows()
 
 
 # --- Helpers ---------------------------------------------------------------
@@ -593,3 +594,36 @@ func _test_pin_drawn_under() -> void:
 		world.step(DT)
 	_check(pin.z_index == RopeRenderer.Z_TOP, "clear of red, the pin is back on top (z %d)" % pin.z_index)
 	world.release()
+
+
+func _test_hook_bend_shows() -> void:
+	print("A rope hooked around another shows its bend beyond it")
+	_load([
+		{"color": RED, "path": PackedVector2Array([Vector2(120, 600), Vector2(600, 600)]), "height": 1.0},
+		{"color": BLUE, "path": PackedVector2Array([Vector2(260, 380), Vector2(320, 680), Vector2(400, 680), Vector2(460, 380)]),
+			"height": 0.0, "height_from": 0.5, "height_after": 2.0},
+	])
+	var world: RopeWorld = level.world
+	var red: Rope = world.ropes[0]
+	var blue: Rope = world.ropes[1]
+	# Pull both ends up so the U tightens against red.
+	_drag(blue.pin_start, [Vector2(300, 300)] as Array[Vector2])
+	_drag(blue.pin_end, [Vector2(420, 300)] as Array[Vector2])
+	_steps(120)
+	var tops: Array[Rope] = []
+	for c in world.crossings:
+		tops.append(c.top)
+	_check(world.crossings.size() == 2 and tops.has(red) and tops.has(blue), "blue still hooks red: under once, over once")
+	# The bottom of the U must sit clear of red, not folded up underneath it.
+	var apex: Vector2 = blue.points[0]
+	for p in blue.points:
+		if p.y > apex.y:
+			apex = p
+	var gap: float = INF
+	for i in red.segment_count():
+		gap = minf(gap, Geometry2D.get_closest_point_to_segment(apex, red.points[i], red.points[i + 1]).distance_to(apex))
+	# Touching would be (red + blue) / 2 = 20 px; folded under red it was 23. The U must clear
+	# red with a visible hole inside the bend.
+	var clear: float = (red.thickness + blue.thickness) * 0.5 + 6.0
+	_check(gap >= clear, "the U's bend lies beyond red (%.0f px from red's centre, need %.0f)" % [gap, clear])
+

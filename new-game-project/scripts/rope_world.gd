@@ -65,6 +65,9 @@ const FRAME_SLACK: float = MAX_PIN_STEP * SUBSTEPS
 ## Broad-phase grid cell (px). Must exceed the largest candidate reach
 ## (rope thickness + segment length + COLLISION_MARGIN + FRAME_SLACK).
 const GRID_CELL: float = 64.0
+## A rope crossing another twice whose direction at the two crossings differs this much
+## (dot product at or below) has turned back: a hook around the other rope.
+const HOOK_TURN_DOT: float = -0.3
 
 var ropes: Array[Rope] = []
 var pins: Array[Pin] = []
@@ -100,6 +103,8 @@ var _zone_mask: PackedInt64Array = PackedInt64Array()
 ## Bit k set on segments of under-pass k's passing range / of the rope it passes under.
 var _under_mask: PackedInt64Array = PackedInt64Array()
 var _under_over_mask: PackedInt64Array = PackedInt64Array()
+var _zlo: PackedInt32Array = PackedInt32Array()
+var _zhi: PackedInt32Array = PackedInt32Array()
 var _saved_pos: PackedVector2Array = PackedVector2Array()
 var _saved_prev: PackedVector2Array = PackedVector2Array()
 var _quiet_frames: int = 0
@@ -945,14 +950,24 @@ func _build_masks() -> void:
 	_under_mask.fill(0)
 	_under_over_mask.resize(n)
 	_under_over_mask.fill(0)
-	for k in mini(crossings.size(), 62):
+	var count: int = mini(crossings.size(), 62)
+	# Zone of crossing k on rope_a is [_zlo[2k], _zhi[2k]], on rope_b [_zlo[2k+1], _zhi[2k+1]].
+	_zlo.resize(count * 2)
+	_zhi.resize(count * 2)
+	for k in count:
+		var c: Crossing = crossings[k]
+		_zlo[2 * k] = maxi(c.seg_a - c.overlap_segs, 0)
+		_zhi[2 * k] = mini(c.seg_a + c.overlap_segs, c.rope_a.segment_count() - 1)
+		_zlo[2 * k + 1] = maxi(c.seg_b - c.overlap_segs, 0)
+		_zhi[2 * k + 1] = mini(c.seg_b + c.overlap_segs, c.rope_b.segment_count() - 1)
+	_trim_hook_zones(count)
+	for k in count:
 		var c: Crossing = crossings[k]
 		var bit: int = 1 << k
-		for rope_seg in [[c.rope_a, c.seg_a], [c.rope_b, c.seg_b]]:
-			var rope: Rope = rope_seg[0]
-			var seg: int = rope_seg[1]
-			for i in range(maxi(seg - c.overlap_segs, 0), mini(seg + c.overlap_segs, rope.segment_count() - 1) + 1):
-				_zone_mask[rope.first + i] |= bit
+		for i in range(_zlo[2 * k], _zhi[2 * k] + 1):
+			_zone_mask[c.rope_a.first + i] |= bit
+		for i in range(_zlo[2 * k + 1], _zhi[2 * k + 1] + 1):
+			_zone_mask[c.rope_b.first + i] |= bit
 	for k in mini(under_passes.size(), 62):
 		var u: UnderPass = under_passes[k]
 		var bit: int = 1 << k
@@ -960,6 +975,39 @@ func _build_masks() -> void:
 			_under_mask[u.rope.first + i] |= bit
 		for j in u.over.segment_count():
 			_under_over_mask[u.over.first + j] |= bit
+
+
+## A hook: one rope crosses another twice, close together, turning back in between (a U
+## around the other rope). Its zones stop one segment short of each other on the inside, so
+## the bend collides with the other rope and is pushed out past it - the U stays visible
+## beyond the other rope instead of folding up underneath (or on top of) it.
+func _trim_hook_zones(count: int) -> void:
+	for k1 in count:
+		var c1: Crossing = crossings[k1]
+		for k2 in range(k1 + 1, count):
+			var c2: Crossing = crossings[k2]
+			var same: bool = c1.rope_a == c2.rope_a and c1.rope_b == c2.rope_b
+			var swapped: bool = c1.rope_a == c2.rope_b and c1.rope_b == c2.rope_a
+			if not same and not swapped:
+				continue
+			for side in 2:
+				var rope: Rope = c1.rope_a if side == 0 else c1.rope_b
+				var i1: int = 2 * k1 + side
+				var i2: int = 2 * k2 + (side if same else 1 - side)
+				var s1: int = c1.segment_of(rope)
+				var s2: int = c2.segment_of(rope)
+				if absi(s2 - s1) > c1.overlap_segs + c2.overlap_segs + 2 or s1 == s2:
+					continue
+				var d1: Vector2 = _pt(rope, s1 + 1) - _pt(rope, s1)
+				var d2: Vector2 = _pt(rope, s2 + 1) - _pt(rope, s2)
+				if d1.normalized().dot(d2.normalized()) > HOOK_TURN_DOT:
+					continue
+				if s1 < s2:
+					_zhi[i1] = mini(_zhi[i1], s1 + 1)
+					_zlo[i2] = maxi(_zlo[i2], s2 - 1)
+				else:
+					_zlo[i1] = maxi(_zlo[i1], s1 - 1)
+					_zhi[i2] = mini(_zhi[i2], s2 + 1)
 
 
 func _update_overlap_radii() -> void:

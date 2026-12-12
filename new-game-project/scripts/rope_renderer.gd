@@ -10,6 +10,10 @@ extends Node2D
 const SUBDIVISIONS: int = 3
 const OUTLINE_EXTRA: float = 5.0
 const OUTLINE_DARKEN: float = 0.4
+## Knot-diagram gap: where a rope is patched on top, a band this wide (px, each side) in the
+## board colour is drawn under it, so the rope underneath shows a clear break.
+const GAP: float = 5.0
+const GAP_COLOR: Color = Color("#f6f5f2")
 const SHADOW_OFFSET: Vector2 = Vector2(6, 10)
 const SHADOW_COLOR: Color = Color(0, 0, 0, 0.18)
 const Z_PATCH: int = 100
@@ -47,7 +51,7 @@ func refresh() -> void:
 	# 2. At each crossing, the top rope is redrawn over the bottom one.
 	for c in world.crossings:
 		if not c.top.is_segment_lifted(c.top_segment()):
-			_patch(c.top, c.top_segment(), Z_PATCH)
+			_patch_crossing(c)
 	# 2b. Where slack is sliding out under (or over) a rope, whichever is on top is drawn over.
 	for u in world.under_passes:
 		if u.on_top:
@@ -88,6 +92,29 @@ func refresh() -> void:
 		_pool[k].visible = false
 
 
+## Redraws the top rope over the crossing. The patch stops halfway to any nearby crossing
+## where that rope is underneath, so it never paints over the other rope (or its gap) there.
+func _patch_crossing(c: Crossing) -> void:
+	var rope: Rope = c.top
+	var seg: int = c.top_segment()
+	var reach: int = world.overlap_range(rope, rope) + 1
+	var from: int = seg - reach
+	var to: int = seg + 1 + reach
+	for other in world.crossings:
+		if other == c or other.bottom() != rope:
+			continue
+		# Keep the patch (its fill runs one point further, plus a round cap) clear of the
+		# other rope and the gap drawn around it.
+		var clear: float = other.top.thickness * 0.5 + GAP + OUTLINE_EXTRA + rope.thickness * 0.5
+		var keep: int = ceili(clear / rope.segment_length) + 1
+		var b: int = other.bottom_segment()
+		if b > seg and b - keep < to:
+			to = maxi(seg + 1, b - keep)
+		elif b < seg and b + 1 + keep > from:
+			from = mini(seg, b + 1 + keep)
+	_patch_range(rope, from, to, Z_PATCH)
+
+
 ## Redraws `rope` around segment `seg` on top. The outline has flat ends; the fill runs a
 ## little wider with round ends, so the outline's cut edges land on the rope's own outline
 ## and no seam shows.
@@ -102,6 +129,7 @@ func _patch_range(rope: Rope, from: int, to: int, z: int) -> void:
 	var curve: PackedVector2Array = _curves[world.ropes.find(rope)]
 	var outline_pts: PackedVector2Array = _slice(curve, maxi(from, 0), mini(to, last))
 	var fill_pts: PackedVector2Array = _slice(curve, maxi(from - 1, 0), mini(to + 1, last))
+	_set_line(_take(), outline_pts, rope.thickness + OUTLINE_EXTRA + 2.0 * GAP, GAP_COLOR, z - 1, false)
 	_set_line(_take(), outline_pts, rope.thickness + OUTLINE_EXTRA, _outline(rope), z, false)
 	_set_line(_take(), fill_pts, rope.thickness, rope.color, z + 1, true)
 
