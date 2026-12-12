@@ -37,7 +37,11 @@ func _run() -> void:
 	_test_drag_over_makes_top()
 	_test_no_sideways_escape()
 	_test_win()
+	_test_level_one_solvable()
 	_test_smooth()
+	_test_slot_touch_locks()
+	_test_self_solid()
+	_test_pin_drawn_under()
 
 
 # --- Helpers ---------------------------------------------------------------
@@ -127,6 +131,10 @@ func _test_default_level() -> void:
 	_check(_max_stretch() < 1.03, "ropes keep length while idle (max stretch %.3f)" % _max_stretch())
 	_check(world.is_settled(), "board settles (max v %.3f)" % world.max_point_speed())
 	_check(not level.is_solved(), "not solved at start")
+	var want: float = Level.SLOT_XS[0] - Level.SLOT_XS[2]
+	want = absf(want) * Level.ROPE_SLACK
+	_check(absf(red.rest_length - want) < 12.0 and absf(blue.rest_length - want) < 12.0,
+		"ropes just reach between their target slots (red %.0f, blue %.0f, want ~%.0f)" % [red.rest_length, blue.rest_length, want])
 
 	var tops_before: String = _crossing_top_names()
 	var heights_before: Array[float] = [red.base_height, blue.base_height]
@@ -271,6 +279,43 @@ func _test_win() -> void:
 	_check(level.moves == 0 and world.crossings.size() == 1, "Reset restores this layout")
 
 
+func _test_level_one_solvable() -> void:
+	print("Level 1 is solvable with its short ropes")
+	level.build_from_specs(Level.default_specs())
+	level.set_physics_process(false)
+	var world: RopeWorld = level.world
+	_steps(30)
+	var red: Rope = world.ropes[0]
+	var blue: Rope = world.ropes[1]
+	var red_a: Pin = red.pin_start
+	var red_b: Pin = red.pin_end
+	# Red's lower end is under blue: pull it out to the right, under blue.
+	_drag(red_b, [red_b.position + Vector2(170, 0)] as Array[Vector2])
+	_check(world.crossings.size() == 1, "red's lower end pulled out from under blue (%d left)" % world.crossings.size())
+	# Red's upper end is on top: slide it off blue to the right.
+	_drag(red_a, [red_a.position + Vector2(170, 0)] as Array[Vector2])
+	_steps(60)
+	_check(world.crossings.is_empty(), "red's upper end slides off blue (%d left)" % world.crossings.size())
+	var y0: float = Level.TOP_SLOT_Y
+	var y1: float = Level.BOTTOM_SLOT_Y
+	_drag(red_a, [Vector2(470, 420)] as Array[Vector2])
+	_drag(red_b, [Vector2(Level.SLOT_XS[2], y0 + 120)] as Array[Vector2])
+	_drag(red_a, [Vector2(Level.SLOT_XS[2] + 40, 300), Vector2(Level.SLOT_XS[0], y0)] as Array[Vector2])
+	_drag(red_b, [Vector2(Level.SLOT_XS[2], y0)] as Array[Vector2])
+	var blue_a: Pin = blue.pin_start
+	var blue_b: Pin = blue.pin_end
+	_drag(blue_a, [Vector2(230, 700), Vector2(250, 900)] as Array[Vector2])
+	_drag(blue_b, [Vector2(Level.SLOT_XS[2], y1)] as Array[Vector2])
+	_drag(blue_a, [Vector2(Level.SLOT_XS[0], y1)] as Array[Vector2])
+	_steps(240)
+	var in_slots: int = 0
+	for pin in world.pins:
+		if pin.is_in_matching_slot():
+			in_slots += 1
+	_check(in_slots == 4, "all four pins reach matching slots (got %d)" % in_slots)
+	_check(level.is_solved(), "level 1 solved (crossings %d)" % world.crossings.size())
+
+
 func _max_bend_degrees() -> float:
 	var worst: float = 0.0
 	for rope in level.world.ropes:
@@ -336,3 +381,66 @@ func _snapshot() -> String:
 		parts.append("%d:%d:%d" % [c.seg_a, c.seg_b, level.world.ropes.find(c.top)])
 	parts.append(str(level.moves))
 	return ";".join(parts)
+
+
+func _test_slot_touch_locks() -> void:
+	print("Slots lock a touching pin")
+	_load([{"color": RED, "path": PackedVector2Array([Vector2(250, 330), Vector2(520, 330)]), "height": 1.0}])
+	var world: RopeWorld = level.world
+	var slot: Slot = null
+	for sl in level.slots:
+		if sl.is_top and sl.color == RED and sl.position.x > 300.0:
+			slot = sl
+	# Dropped with only its rim overlapping the slot's rim.
+	var pin: Pin = _pin_near(Vector2(520, 330))
+	_drag(pin, [slot.position + Vector2(40, 30)] as Array[Vector2])
+	_check(pin.slot == slot, "pin touching the slot's edge locks into it")
+	_steps(60)
+	_check(pin.position.distance_to(slot.position) < 1.0, "locked pin moves to the slot centre (off by %.1f)" % pin.position.distance_to(slot.position))
+	var other: Pin = _pin_near(Vector2(250, 330))
+	var near: Slot = null
+	for sl in level.slots:
+		if sl.is_top and sl.color == RED and sl.position.x < 300.0:
+			near = sl
+	_drag(other, [near.position + Vector2(0, Slot.SNAP_RADIUS + 15.0)] as Array[Vector2])
+	_check(other.slot == null, "a pin clear of every slot doesn't lock")
+
+
+## Segments of one rope (SELF_GAP or more apart) that intersect.
+func _self_intersections(rope: Rope) -> int:
+	var n: int = 0
+	for i in rope.segment_count():
+		for j in range(i + RopeWorld.SELF_GAP, rope.segment_count()):
+			if Geometry2D.segment_intersects_segment(rope.points[i], rope.points[i + 1], rope.points[j], rope.points[j + 1]) != null:
+				n += 1
+	return n
+
+
+func _test_self_solid() -> void:
+	print("A rope is solid to itself")
+	_load([{"color": RED, "path": PackedVector2Array([Vector2(220, 500), Vector2(500, 500), Vector2(500, 580), Vector2(220, 580)]), "height": 1.0}])
+	var rope: Rope = level.world.ropes[0]
+	# Drag one end down across the rope's other leg, then around and back up.
+	_drag(_pin_near(Vector2(220, 500)), [Vector2(300, 700), Vector2(450, 650), Vector2(380, 420)] as Array[Vector2])
+	_steps(120)
+	_check(_self_intersections(rope) == 0, "no part of the rope ends up through itself (%d)" % _self_intersections(rope))
+	_check(level.world.is_settled(), "and it settles")
+
+
+func _test_pin_drawn_under() -> void:
+	print("A pin going under a rope is drawn under it")
+	_load(_single_crossing_specs())
+	var world: RopeWorld = level.world
+	var pin: Pin = _pin_near(Vector2(360, 900))
+	world.grab(pin)
+	for k in 40:
+		pin.on_drag(Vector2(360, 900).lerp(Vector2(360, 594), minf(1.0, (k + 1) / 30.0)))
+		world.step(DT)
+	var seg: PackedInt32Array = PackedInt32Array()
+	_check(world.pin_cover(pin, seg) == world.ropes[0], "blue's end threaded under red reports red covering it")
+	_check(pin.z_index < RopeRenderer.Z_PATCH + 100 and pin.z_index == RopeRenderer.Z_COVERED_PIN, "pin drawn under red (z %d)" % pin.z_index)
+	for k in 30:
+		pin.on_drag(Vector2(360, 594).lerp(Vector2(360, 420), minf(1.0, (k + 1) / 20.0)))
+		world.step(DT)
+	_check(pin.z_index == RopeRenderer.Z_TOP, "clear of red, the pin is back on top (z %d)" % pin.z_index)
+	world.release()

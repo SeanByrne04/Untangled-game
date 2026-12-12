@@ -46,9 +46,11 @@ func is_in_matching_slot() -> bool:
 
 
 func _draw() -> void:
-	var r: float = RADIUS * (1.15 if held else 1.0)
-	if held:
-		draw_circle(Vector2(4, 8), r, Color(0, 0, 0, 0.18))
+	var r: float = RADIUS * (1.2 if held else 1.0)
+	# Lifted (passing over ropes): a clear drop shadow. Going under a rope, the renderer
+	# draws it below that rope instead, so no shadow is needed to tell the two apart.
+	if held and z_index >= RopeRenderer.Z_TOP:
+		draw_circle(Vector2(6, 12), r, Color(0, 0, 0, 0.25))
 	draw_circle(Vector2.ZERO, r, color.darkened(0.35))
 	draw_circle(Vector2.ZERO, r - 5.0, color)
 	draw_circle(Vector2.ZERO, r * 0.28, color.darkened(0.35))

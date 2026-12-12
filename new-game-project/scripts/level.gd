@@ -14,6 +14,8 @@ const SLOT_XS: Array[float] = [135.0, 285.0, 435.0, 585.0]
 ## Target rope segment length (px). Short segments keep ropes smooth (rope-physics skill).
 const SEGMENT_LENGTH: float = 10.0
 const ROPE_THICKNESS: float = 20.0
+## Rope length = distance between its two target slots times this (a little slack).
+const ROPE_SLACK: float = 1.13
 ## A touch only grabs a pin after the finger travels this far (px). Taps do nothing.
 const DRAG_THRESHOLD: float = 10.0
 
@@ -77,22 +79,41 @@ func _add_slot(pos: Vector2, color: Color, is_top: bool) -> void:
 	slots.append(slot)
 
 
-## The starting tangle. Red is a U; blue zig-zags through it, so they cross twice:
-## red on top at the upper crossing, blue on top at the lower one.
+## The starting tangle. Red is a small U open to the left; blue zig-zags down through it,
+## so they cross twice: red on top at the upper crossing, blue on top at the lower one.
+## Each rope is just long enough to reach between its two target slots (red: the top-row
+## red slots, blue: the bottom-row blue slots).
 static func default_specs() -> Array[Dictionary]:
 	return [
 		{
 			"color": RED,
-			"path": PackedVector2Array([Vector2(170, 470), Vector2(560, 470), Vector2(560, 800), Vector2(170, 800)]),
+			"path": PackedVector2Array([Vector2(250, 560), Vector2(410, 560), Vector2(410, 700), Vector2(250, 700)]),
+			"targets": PackedVector2Array([Vector2(SLOT_XS[0], TOP_SLOT_Y), Vector2(SLOT_XS[2], TOP_SLOT_Y)]),
 			# First half sits above blue, second half below.
 			"height": 2.0, "height_from": 0.5, "height_after": 0.0,
 		},
 		{
 			"color": BLUE,
-			"path": PackedVector2Array([Vector2(290, 330), Vector2(450, 590), Vector2(280, 720), Vector2(450, 910), Vector2(330, 990)]),
+			"path": PackedVector2Array([Vector2(300, 470), Vector2(340, 630), Vector2(300, 790)]),
+			"targets": PackedVector2Array([Vector2(SLOT_XS[0], BOTTOM_SLOT_Y), Vector2(SLOT_XS[2], BOTTOM_SLOT_Y)]),
 			"height": 1.0,
 		},
 	]
+
+
+## `path` scaled about its centre so its length is `length`.
+static func fit_path(path: PackedVector2Array, length: float) -> PackedVector2Array:
+	var total: float = 0.0
+	var centre: Vector2 = Vector2.ZERO
+	for i in path.size():
+		centre += path[i]
+		if i > 0:
+			total += path[i - 1].distance_to(path[i])
+	centre /= float(path.size())
+	var out: PackedVector2Array = PackedVector2Array()
+	for point in path:
+		out.append(centre + (point - centre) * (length / total))
+	return out
 
 
 ## Debug stress layout (performance check, roadmap 1.6): three wavy horizontal ropes woven
@@ -131,8 +152,9 @@ func build_level() -> void:
 	build_from_specs(_specs)
 
 
-## Lays out ropes from specs: {color, path, height?, height_from?, height_after?}.
-## Rope length = path length. Heights only decide the starting over/under at each
+## Lays out ropes from specs: {color, path, targets?, height?, height_from?, height_after?}.
+## Rope length = path length, or with `targets` (two slot positions) the distance between
+## them times ROPE_SLACK, the path being scaled to fit. Heights only decide the starting over/under at each
 ## crossing; after that the crossing list is the truth.
 func build_from_specs(specs: Array[Dictionary]) -> void:
 	_specs = specs
@@ -145,7 +167,11 @@ func build_from_specs(specs: Array[Dictionary]) -> void:
 	_pending_pin = null
 	for k in specs.size():
 		var spec: Dictionary = specs[k]
-		var rope: Rope = Rope.along_path(spec["color"], spec["path"], SEGMENT_LENGTH, ROPE_THICKNESS)
+		var path: PackedVector2Array = spec["path"]
+		if spec.has("targets"):
+			var targets: PackedVector2Array = spec["targets"]
+			path = fit_path(path, targets[0].distance_to(targets[1]) * ROPE_SLACK)
+		var rope: Rope = Rope.along_path(spec["color"], path, SEGMENT_LENGTH, ROPE_THICKNESS)
 		var h: float = spec.get("height", 1.0)
 		var split: float = spec.get("height_from", 2.0)
 		var h_after: float = spec.get("height_after", h)
@@ -249,14 +275,10 @@ func _drop_held() -> void:
 
 
 func _try_snap(pin: Pin) -> void:
-	var anchor: Vector2 = world.other_pin(pin).position
 	var best: Slot = null
 	var best_d: float = Slot.SNAP_RADIUS
 	for slot in slots:
 		if not slot.is_free():
-			continue
-		# Never snap somewhere the rope can't reach.
-		if slot.position.distance_to(anchor) > pin.rope.rest_length:
 			continue
 		var d: float = slot.position.distance_to(pin.position)
 		if d < best_d:

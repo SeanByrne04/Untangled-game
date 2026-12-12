@@ -3,7 +3,8 @@ extends Node2D
 ## Draws ropes as smooth curves: each rope's simulation points are run through a
 ## Catmull-Rom spline and drawn with Line2D (round joints and caps, antialiased).
 ## Layering: ropes in draw order, then at every crossing the top rope is patched over the
-## bottom one, then the held pin's lifted end (with a shadow). Pins sit above all of it.
+## bottom one, then the held pin's lifted end (with a shadow). Pins sit above all of it,
+## except a pin going under a rope, which is drawn under that rope.
 
 ## Curve points per rope segment.
 const SUBDIVISIONS: int = 3
@@ -12,6 +13,9 @@ const OUTLINE_DARKEN: float = 0.4
 const SHADOW_OFFSET: Vector2 = Vector2(6, 10)
 const SHADOW_COLOR: Color = Color(0, 0, 0, 0.18)
 const Z_PATCH: int = 100
+## A pin going under a rope, and the rope patched over it.
+const Z_COVERED_PIN: int = 150
+const Z_COVER: int = 160
 const Z_LIFTED: int = 200
 ## Pins and the debug overlay must use z_index above this.
 const Z_TOP: int = 300
@@ -49,7 +53,22 @@ func refresh() -> void:
 		for seg in u.over_segments:
 			_patch(u.over, seg, Z_PATCH)
 
-	# 3. The held pin's lifted end floats above everything, with a shadow.
+	# 3. A pin whose end is going under a rope is drawn under that rope (with its rope
+	# end), and the covering rope is patched over it.
+	var covered: Dictionary = {}
+	var seg_out: PackedInt32Array = PackedInt32Array()
+	for pin in world.pins:
+		var cover: Rope = world.pin_cover(pin, seg_out)
+		if cover == null:
+			pin.z_index = Z_TOP
+			continue
+		pin.z_index = Z_COVERED_PIN
+		covered[pin.rope] = true
+		var reach: int = ceili((Pin.RADIUS * 1.3 + cover.thickness) / cover.segment_length) + 1
+		_patch_range(cover, seg_out[0] - reach, seg_out[0] + 1 + reach, Z_COVER)
+
+	# 4. The held pin's lifted end floats above everything, with a shadow (or, going
+	# under a rope, sits just below it).
 	for rope in world.ropes:
 		var first_l: int = -1
 		var last_l: int = -1
@@ -59,7 +78,7 @@ func refresh() -> void:
 					first_l = i
 				last_l = i
 		if first_l >= 0:
-			_draw_lifted(rope, maxi(first_l - 2, 0), mini(last_l + 2, rope.point_count() - 1))
+			_draw_lifted(rope, maxi(first_l - 2, 0), mini(last_l + 2, rope.point_count() - 1), covered.has(rope))
 
 	for k in range(_pool_used, _pool.size()):
 		_pool[k].visible = false
@@ -70,17 +89,26 @@ func refresh() -> void:
 ## and no seam shows.
 func _patch(rope: Rope, seg: int, z: int) -> void:
 	var reach: int = world.overlap_range(rope, rope) + 1
+	_patch_range(rope, seg - reach, seg + 1 + reach, z)
+
+
+## Redraws rope points from..to of `rope` at draw order z (see _patch).
+func _patch_range(rope: Rope, from: int, to: int, z: int) -> void:
 	var last: int = rope.point_count() - 1
 	var curve: PackedVector2Array = _curves[world.ropes.find(rope)]
-	var outline_pts: PackedVector2Array = _slice(curve, maxi(seg - reach, 0), mini(seg + 1 + reach, last))
-	var fill_pts: PackedVector2Array = _slice(curve, maxi(seg - reach - 1, 0), mini(seg + 2 + reach, last))
+	var outline_pts: PackedVector2Array = _slice(curve, maxi(from, 0), mini(to, last))
+	var fill_pts: PackedVector2Array = _slice(curve, maxi(from - 1, 0), mini(to + 1, last))
 	_set_line(_take(), outline_pts, rope.thickness + OUTLINE_EXTRA, _outline(rope), z, false)
 	_set_line(_take(), fill_pts, rope.thickness, rope.color, z + 1, true)
 
 
-func _draw_lifted(rope: Rope, from: int, to: int) -> void:
+func _draw_lifted(rope: Rope, from: int, to: int, under: bool) -> void:
 	var curve: PackedVector2Array = _curves[world.ropes.find(rope)]
 	var pts: PackedVector2Array = _slice(curve, from, to)
+	if under:
+		_set_line(_take(), pts, rope.thickness + OUTLINE_EXTRA, _outline(rope), Z_COVERED_PIN - 3, true)
+		_set_line(_take(), pts, rope.thickness, rope.color, Z_COVERED_PIN - 2, true)
+		return
 	var shadow: PackedVector2Array = pts.duplicate()
 	for k in shadow.size():
 		shadow[k] += SHADOW_OFFSET
