@@ -20,6 +20,7 @@ Design: `docs/design.md` - read it before changing gameplay.
 - Headless check: `godot --headless --path new-game-project --quit` (fails on script errors).
 - Smoke test (ropes, crossings, lift rule, win check): `godot --headless --path new-game-project -s res://tests/smoke_test.gd`.
 - Debug overlay (debug builds): F3, or a three-finger tap on a phone.
+- Make a level from a recipe (tools/scramble_level.gd, see docs/levels.md): `godot --headless --path new-game-project -s res://tools/scramble_level.gd -- --level=N`.
 - Perf test (6-rope stress layout, step time): `godot --headless --path new-game-project -s res://tests/perf_test.gd`. In-game stress layout (debug builds): F4, or a four-finger tap.
 
 ## Workflow - follow docs/ROADMAP.md

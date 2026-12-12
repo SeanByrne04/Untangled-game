@@ -31,6 +31,10 @@ var bottom_slots: PackedStringArray = PackedStringArray()
 var ropes: Array[Dictionary] = []
 ## Each: {over: int, under: int, at: Vector2} (rope indices).
 var crossings: Array[Dictionary] = []
+## A known solution, for automated checks (never shown to the player). Each step:
+## {rope: int, end: int (0 = path start, 1 = path end), path: PackedVector2Array} - drag that
+## pin through the points in order, then let go.
+var solution: Array[Dictionary] = []
 var errors: PackedStringArray = PackedStringArray()
 
 
@@ -114,6 +118,16 @@ static func from_dict(d: Dictionary) -> LevelData:
 			level.errors.append("bad crossing %s" % str(c))
 			continue
 		level.crossings.append({"over": over, "under": under, "at": Vector2(float(at[0]), float(at[1]))})
+	for step in d.get("solution", []):
+		var rope: int = int(step.get("rope", -1))
+		var end: String = str(step.get("end", ""))
+		var path: PackedVector2Array = PackedVector2Array()
+		for p in step.get("path", []):
+			path.append(Vector2(float(p[0]), float(p[1])))
+		if rope < 0 or rope >= level.ropes.size() or not end in ["start", "end"] or path.is_empty():
+			level.errors.append("bad solution step %s" % str(step))
+			continue
+		level.solution.append({"rope": rope, "end": 0 if end == "start" else 1, "path": path})
 	return level
 
 
@@ -137,6 +151,12 @@ func to_dict() -> Dictionary:
 	for c in crossings:
 		var at: Vector2 = c["at"]
 		cross_list.append({"over": c["over"], "under": c["under"], "at": [snappedf(at.x, 0.1), snappedf(at.y, 0.1)]})
+	var steps: Array = []
+	for step in solution:
+		var path: Array = []
+		for p: Vector2 in step["path"]:
+			path.append([snappedf(p.x, 0.1), snappedf(p.y, 0.1)])
+		steps.append({"rope": step["rope"], "end": "start" if step["end"] == 0 else "end", "path": path})
 	return {
 		"version": FORMAT_VERSION,
 		"id": id,
@@ -148,6 +168,7 @@ func to_dict() -> Dictionary:
 		"slots": {"top": Array(top_slots), "bottom": Array(bottom_slots)},
 		"ropes": rope_list,
 		"crossings": cross_list,
+		"solution": steps,
 	}
 
 

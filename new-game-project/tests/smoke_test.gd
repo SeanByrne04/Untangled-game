@@ -40,7 +40,6 @@ func _run() -> void:
 	_test_pull_back_over_releases()
 	_test_no_sideways_escape()
 	_test_win()
-	_test_level_one_solvable()
 	_test_pins_block_ropes()
 	_test_fast_drags_no_passthrough()
 	_test_smooth()
@@ -96,6 +95,30 @@ func _test_level_files() -> void:
 					found = true
 			_check(found, "%s: rope %d over rope %d near %s" % [paths[k].get_file(), c["over"], c["under"], c["at"]])
 		_check(not level.is_solved(), "%s isn't already solved" % paths[k].get_file())
+	# Each level's stored solution, replayed: proves every level is solvable.
+	for k in paths.size():
+		var data: LevelData = LevelData.from_file(paths[k])
+		if data.solution.is_empty():
+			_check(false, "%s has a solution to replay" % paths[k].get_file())
+			continue
+		level.load_level(k)
+		_steps(30)
+		for step in data.solution:
+			var rope: Rope = level.world.ropes[step["rope"]]
+			var waypoints: Array[Vector2] = []
+			for p: Vector2 in step["path"]:
+				waypoints.append(p)
+			_drag(rope.pin_start if step["end"] == 0 else rope.pin_end, waypoints)
+			for _i in 120:
+				if level.world.is_settled():
+					break
+				level.world.step(DT)
+		_steps(240)
+		var loose: PackedStringArray = PackedStringArray()
+		for pin in level.world.pins:
+			if not pin.is_in_matching_slot():
+				loose.append("%s pin at %s" % [_color_name(pin.color), pin.position.round()])
+		_check(level.is_solved(), "%s: its solution solves it (crossings left %d; %s)" % [paths[k].get_file(), level.world.crossings.size(), ", ".join(loose)])
 	level.load_level(0)
 	var tops: String = _crossing_top_names()
 	level.build_level()
@@ -387,43 +410,6 @@ func _test_win() -> void:
 	level.load_level(Level.level_count() - 1)
 	level.next_level()
 	_check(level.level_index == 0, "Next after the last level goes back to level 1")
-
-
-func _test_level_one_solvable() -> void:
-	print("Level 1 is solvable")
-	level.load_level(0)
-	level.set_physics_process(false)
-	var world: RopeWorld = level.world
-	_steps(30)
-	var red: Rope = world.ropes[0]
-	var blue: Rope = world.ropes[1]
-	var green: Rope = world.ropes[2]
-	_check(world.crossings.size() == 3, "level 1 starts with three crossings (got %d)" % world.crossings.size())
-	# Green's end lies over red's right side: pull it back over red, out to the right.
-	_drag(green.pin_start, [green.pin_start.position + Vector2(150, 30)] as Array[Vector2])
-	_check(world.crossings.size() == 2, "green pulled back over red (%d left)" % world.crossings.size())
-	# Red's lower end is under blue: pull it out to the right, under blue.
-	_drag(red.pin_end, [red.pin_end.position + Vector2(290, 0)] as Array[Vector2])
-	_check(world.crossings.size() == 1, "red's lower end pulled out from under blue (%d left)" % world.crossings.size())
-	# Red's upper end is on top: slide it off blue to the right.
-	_drag(red.pin_start, [red.pin_start.position + Vector2(290, 0)] as Array[Vector2])
-	_steps(60)
-	_check(world.crossings.is_empty(), "red's upper end slides off blue (%d left)" % world.crossings.size())
-	var y0: float = Level.TOP_SLOT_Y
-	var y1: float = Level.BOTTOM_SLOT_Y
-	_drag(blue.pin_start, [Vector2(Level.slot_xs(4)[0], y0)] as Array[Vector2])
-	_drag(blue.pin_end, [Vector2(Level.slot_xs(4)[0], y1)] as Array[Vector2])
-	_drag(red.pin_start, [Vector2(Level.slot_xs(4)[1], y0)] as Array[Vector2])
-	_drag(red.pin_end, [Vector2(Level.slot_xs(4)[2], y1)] as Array[Vector2])
-	_drag(green.pin_end, [Vector2(Level.slot_xs(4)[2], y0)] as Array[Vector2])
-	_drag(green.pin_start, [Vector2(Level.slot_xs(4)[3], y1)] as Array[Vector2])
-	_steps(240)
-	var in_slots: int = 0
-	for pin in world.pins:
-		if pin.is_in_matching_slot():
-			in_slots += 1
-	_check(in_slots == 6, "all six pins reach matching slots (got %d)" % in_slots)
-	_check(level.is_solved(), "level 1 solved (crossings %d)" % world.crossings.size())
 
 
 func _test_pins_block_ropes() -> void:

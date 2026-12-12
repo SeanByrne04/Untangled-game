@@ -32,7 +32,8 @@ Rules for working through this file are in CLAUDE.md ("Workflow"). In short: go 
   - Timer, Reset and the settled win check were built at GATE 1; this adds a test that a pin still gliding into its slot doesn't win.
 - [x] 2.4 Level-complete screen: finish time, 1-3 stars vs the level's star times, Next / Replay.
   - `LevelCompletePanel`: card over a dimmed board. Replay = Reset; Next loads the next file, and after the last level goes back to level 1. Progress isn't saved yet (no save task in Phase 2).
-- [ ] 2.5 Five hand-made test levels with rising difficulty (2-4 ropes).
+- [x] 2.5 Five hand-made test levels with rising difficulty (2-4 ropes).
+  - Levels 1-5: 3, 3, 3, 4, 4 ropes; 3, 3, 4, 5, 8 starting crossings. Level 1 stays the 3-rope level Sean asked for, so there's no 2-rope level. Levels 2-5 made with `tools/scramble_level.gd` (scramble a solved board in the simulation, keep a seed whose saved solution really solves). Every level file stores a solution the smoke test replays.
 - **GATE 2** - Sean plays levels 1-5.
 
 ## Phase 3 - Pin types

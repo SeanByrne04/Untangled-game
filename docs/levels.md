@@ -40,5 +40,15 @@ One JSON file per level in `new-game-project/levels/`, named `level_NNN.json` (`
 | `ropes[].pins` | Pin type at each end, start first: currently only `standard`. |
 | `ropes[].path` | Starting shape, start pin first, in board pixels (720 x 1280 portrait). Scaled about its centre to the rope's length. |
 | `crossings[]` | Starting over/under: rope `over` lies on top of rope `under` at the crossing nearest `at`. Crossings not listed default to the later rope (higher index) on top. |
+| `solution[]` | Optional known solution, replayed by the smoke test to prove the level is solvable (never shown to players). Each step `{"rope": i, "end": "start"\|"end", "path": [[x, y], ...]}` drags that rope's pin through the points, then lets go (it snaps into a slot it touches). |
 
 Rope order is also the starting draw order (later ropes drawn above earlier ones).
+
+## Making levels
+`tools/scramble_level.gd` makes a level from a recipe (colours, scramble moves, wanted crossing count, star times): it lays out the untangled board, drags pins over other ropes in the simulation, saves the tangle, then reloads the file and replays the saved solution (the scramble undone). Seeds are tried in order until one gives the wanted crossings and really solves; the seed is saved in the file.
+
+```
+godot --headless --path new-game-project -s res://tools/scramble_level.gd -- --level=3 --force
+```
+
+Options: `--seed=N` (first seed to try), `--tries=N`, `--verbose` (crossings after every move), `--shot=<png>` (picture of the start; run without `--headless`). It refuses to overwrite a `hand_edited` file without `--force`. Run one level at a time: two runs on the same level overwrite each other's file.
