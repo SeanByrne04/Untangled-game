@@ -20,6 +20,7 @@ Rules for working through this file are in CLAUDE.md ("Workflow"). In short: go 
 - **GATE 1** - Sean playtests: ropes look smooth, no jitter, tapping changes nothing, a rope trapped underneath must be pulled out from under.
   - Playtest 1 fixes (Sean's picks): ~~rope length = distance between its two target slots x 1.13~~ (replaced in playtest 2); ropes solid to themselves (only the held pin's lifted end may pass over its own rope); a hook bunched at a rope end slips off it; pins drawn under the rope they're going under; a pin touching any part of a free slot locks into it (stays locked even if the rope can't pull it fully to the centre).
   - Playtest 2 fixes: rope length = shortest top-slot-to-bottom-slot distance of its colour x 1.05 (~958 px); heavier, slower ropes (damping 0.93, pin max 6 px/substep, point speed cap 7 px/substep); resting pins are solid - ropes can't pass over them, only a moving pin passes over ropes; overlaps not made by the held end are pushed back out, never become crossings; a half-threaded rope left at rest turns into ordinary crossings. Desktop stress step now ~6 ms.
+  - Playtest 3 fix: pulling the held end back over a rope its rope already lies on releases that crossing (over-pass, mirror of threading under) instead of stacking a second crossing that jammed.
 
 ## Phase 2 - Levels and win flow
 - [ ] 2.1 Level file format (JSON in `new-game-project/levels/`): ropes (colour, length, start path, pin types), slots, initial crossings (over/under), par moves, seed, `hand_edited` flag.

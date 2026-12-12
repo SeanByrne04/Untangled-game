@@ -48,10 +48,14 @@ func refresh() -> void:
 	for c in world.crossings:
 		if not c.top.is_segment_lifted(c.top_segment()):
 			_patch(c.top, c.top_segment(), Z_PATCH)
-	# 2b. Where a slack loop is sliding out under a rope, that rope is drawn over it.
+	# 2b. Where slack is sliding out under (or over) a rope, whichever is on top is drawn over.
 	for u in world.under_passes:
-		for seg in u.over_segments:
-			_patch(u.over, seg, Z_PATCH)
+		if u.on_top:
+			for seg in u.rope_segments:
+				_patch(u.rope, seg, Z_PATCH)
+		else:
+			for seg in u.over_segments:
+				_patch(u.over, seg, Z_PATCH)
 
 	# 3. A pin whose end is going under a rope is drawn under that rope (with its rope
 	# end), and the covering rope is patched over it.

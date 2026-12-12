@@ -617,7 +617,7 @@ func pin_cover(pin: Pin, out_seg: PackedInt32Array) -> Rope:
 	var from_start: bool = rope.end_index_of(pin) == 0
 	var end_seg: int = 0 if from_start else rope.segment_count() - 1
 	for u in under_passes:
-		if u.rope == rope and end_seg >= u.seg_from and end_seg <= u.seg_to:
+		if not u.on_top and u.rope == rope and end_seg >= u.seg_from and end_seg <= u.seg_to:
 			if _pin_touches(pin, u.over, out_seg):
 				return u.over
 	for c in crossings:
@@ -1129,12 +1129,12 @@ func _update_pair_crossings(a: Rope, b: Rope) -> void:
 		elif _hook_slid_off_end(c):
 			c.dead = true
 		# Otherwise keep it: _enforce_crossings pulls the ropes back together.
-		# Pulled out from under: the crossing has reached the held pin's lifted tip while
-		# the other rope is on top - the end goes under and its slack follows.
-		if not c.dead and held_pin != null and c.top != held_pin.rope \
+		# The crossing has reached the held pin's lifted tip: the end slides off it - under
+		# the other rope if that is on top, over it if the held rope is - and its slack follows.
+		if not c.dead and held_pin != null \
 				and (c.rope_a == held_pin.rope or c.rope_b == held_pin.rope) \
 				and held_pin.rope.is_segment_lifted(c.segment_of(held_pin.rope)):
-			_start_under_pass(c)
+			_start_under_pass(c, c.top == held_pin.rope)
 	_remove_dead_crossings()
 
 	# 3. Intersections nobody tracks are new crossings, unless they are just the
@@ -1151,6 +1151,11 @@ func _update_pair_crossings(a: Rope, b: Rope) -> void:
 			# Pulled back under the rope it was trapped under: that crossing slides off, and
 			# the slack behind the end slides out under the other rope.
 			_start_under_pass(trapped)
+			continue
+		var lying: Crossing = _lying_on_crossing(a, i, b, j)
+		if lying != null:
+			# Pulled back over the rope it was lying on: the same, over the top.
+			_start_under_pass(lying, true)
 			continue
 		if not _detecting and not a.is_segment_lifted(i) and not b.is_segment_lifted(j):
 			# Only the held pin's lifted end makes crossings. Any other overlap means a rope
@@ -1253,7 +1258,7 @@ func _param_at_rope_end(rope: Rope, seg: int, param: float) -> bool:
 ## Threading: crossing `trapped` (held rope underneath) is removed and the held rope, from
 ## its held end up to just before its next crossing (or its far end), slides freely under
 ## the rope that was on top until it has cleared it.
-func _start_under_pass(trapped: Crossing) -> void:
+func _start_under_pass(trapped: Crossing, on_top: bool = false) -> void:
 	var held: Rope = held_pin.rope
 	var over: Rope = trapped.other_rope(held)
 	var from_start: bool = held.end_index_of(held_pin) == 0
@@ -1275,11 +1280,11 @@ func _start_under_pass(trapped: Crossing) -> void:
 		far_seg = mini(far_seg, trapped_seg)
 	trapped.dead = true
 	for u in under_passes:
-		if u.rope == held and u.over == over:
+		if u.rope == held and u.over == over and u.on_top == on_top:
 			u.seg_from = mini(u.seg_from, mini(end_seg, far_seg))
 			u.seg_to = maxi(u.seg_to, maxi(end_seg, far_seg))
 			return
-	under_passes.append(UnderPass.new(held, over, end_seg, far_seg))
+	under_passes.append(UnderPass.new(held, over, end_seg, far_seg, on_top))
 
 
 ## The under-pass that lets segment i of a slide under b (or j of b under a), or null.
@@ -1299,24 +1304,26 @@ func _update_under_passes(a: Rope, b: Rope) -> void:
 		if not ((u.rope == a and u.over == b) or (u.rope == b and u.over == a)):
 			continue
 		u.over_segments.resize(0)
+		u.rope_segments.resize(0)
 		var hits: PackedInt32Array = PackedInt32Array()
 		for h in _hit_i.size():
 			var seg_r: int = _hit_i[h] if u.rope == a else _hit_j[h]
 			var seg_o: int = _hit_j[h] if u.rope == a else _hit_i[h]
 			if seg_r >= u.seg_from and seg_r <= u.seg_to:
 				u.over_segments.append(seg_o)
+				u.rope_segments.append(seg_r)
 				hits.append(h)
 		if u.over_segments.is_empty() and not _under_pass_touching(u):
 			under_passes.erase(u)
 		elif not _pin_is_moving(u.rope.pin_start) and not _pin_is_moving(u.rope.pin_end) \
 				and _rope_speed(u.rope) < SETTLE_SPEED:
-			# Let go part-way through and come to rest: whatever still lies under the other
-			# rope is an ordinary crossing now (that rope on top).
+			# Let go part-way through and come to rest: whatever still lies under (or over)
+			# the other rope is an ordinary crossing now.
 			for h in hits:
 				var i: int = _hit_i[h]
 				var j: int = _hit_j[h]
 				if not _near_crossing(a, i, b, j, overlap_range(a, b)):
-					crossings.append(Crossing.new(a, i, b, j, u.over, _hit_p[h]))
+					crossings.append(Crossing.new(a, i, b, j, u.rope if u.on_top else u.over, _hit_p[h]))
 			under_passes.erase(u)
 
 
@@ -1354,6 +1361,24 @@ func _trapping_crossing(a: Rope, i: int, b: Rope, j: int) -> Crossing:
 	if nearest == null:
 		return null
 	if nearest.other_rope(held) != other or nearest.top != other:
+		return null
+	return nearest
+
+
+## Mirror of _trapping_crossing: the held end's lifted segment is crossing rope X, and the
+## held rope lies on top of X at its crossing nearest that end. Returns that crossing.
+func _lying_on_crossing(a: Rope, i: int, b: Rope, j: int) -> Crossing:
+	if held_pin == null:
+		return null
+	var held: Rope = held_pin.rope
+	if held != a and held != b:
+		return null
+	if not held.is_segment_lifted(i if held == a else j):
+		return null
+	var other: Rope = b if held == a else a
+	var end_seg: int = 0 if held.end_index_of(held_pin) == 0 else held.segment_count() - 1
+	var nearest: Crossing = _nearest_crossing_to_end(held, end_seg)
+	if nearest == null or nearest.other_rope(held) != other or nearest.top != held:
 		return null
 	return nearest
 

@@ -35,6 +35,7 @@ func _run() -> void:
 	_test_slide_under()
 	_test_pull_out_from_under()
 	_test_drag_over_makes_top()
+	_test_pull_back_over_releases()
 	_test_no_sideways_escape()
 	_test_win()
 	_test_level_one_solvable()
@@ -196,9 +197,13 @@ func _test_taut() -> void:
 		worst = maxf(worst, red.stretch_ratio())
 	world.release()
 	_check(worst < RopeWorld.MAX_STRETCH + 0.03, "pulling past reach does not stretch the rope (worst %.3f)" % worst)
-	# Red's end may legitimately go over blue on the way (dragged rope on top); the two
-	# original crossings must keep their tops.
-	_check(_crossing_top_names().begins_with("red,blue") or _crossing_top_names().begins_with("blue,red"), "taut pull keeps the original crossings and tops (%s)" % _crossing_top_names())
+	# Red's end swings back over blue where red already lies on top, which may release that
+	# crossing. Blue's crossing over red's other end must be untouched (never flipped).
+	var blue_tops: int = 0
+	for c in world.crossings:
+		if c.top == world.ropes[1]:
+			blue_tops += 1
+	_check(blue_tops == 1 and world.crossings.size() <= 2, "taut pull flips nothing; blue's crossing stays (%s)" % _crossing_top_names())
 
 
 func _test_slide_under() -> void:
@@ -232,6 +237,21 @@ func _test_drag_over_makes_top() -> void:
 	_drag(_pin_near(Vector2(360, 450)), [Vector2(560, 250)] as Array[Vector2])
 	_drag(_pin_near(Vector2(560, 250)), [Vector2(560, 850)] as Array[Vector2])
 	_check(world.crossings.size() == 1 and _crossing_top_names() == "blue", "dragging blue's end back across red puts blue on top (%s)" % _crossing_top_names())
+
+
+func _test_pull_back_over_releases() -> void:
+	print("Pulling an end back over a rope it lies on releases it")
+	_load([
+		{"color": RED, "path": PackedVector2Array([Vector2(100, 600), Vector2(460, 600)]), "height": 2.0},
+		{"color": BLUE, "path": PackedVector2Array([Vector2(360, 300), Vector2(360, 900)]), "height": 1.0},
+	])
+	var world: RopeWorld = level.world
+	_check(world.crossings.size() == 1 and _crossing_top_names() == "red", "red starts on top of blue")
+	# Red's short tail past blue: swing its end back over blue to the left.
+	_drag(_pin_near(Vector2(460, 600)), [Vector2(250, 470)] as Array[Vector2])
+	_steps(60)
+	_check(world.crossings.is_empty(), "red's end passes back over blue and the crossing is released (left %d: %s)" % [world.crossings.size(), _crossing_top_names()])
+	_check(world.under_passes.is_empty(), "red's slack has slid off blue")
 
 
 func _test_no_sideways_escape() -> void:
