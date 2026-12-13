@@ -13,7 +13,7 @@ var _ran: bool = false
 
 
 func _initialize() -> void:
-	level = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Level
+	level = (load("res://scenes/level.tscn") as PackedScene).instantiate() as Level
 	root.add_child(level)
 
 
@@ -47,6 +47,12 @@ func _run() -> void:
 	_test_self_solid()
 	_test_pin_drawn_under()
 	_test_hook_bend_shows()
+	_test_weight_pin()
+	_test_balloon_pin()
+	_test_sticky_pin()
+	_test_elastic_rope()
+	_test_progress()
+	_test_game_shell()
 
 
 # --- Helpers ---------------------------------------------------------------
@@ -628,3 +634,227 @@ func _test_hook_bend_shows() -> void:
 	var clear: float = (red.thickness + blue.thickness) * 0.5 + 6.0
 	_check(gap >= clear, "the U's bend lies beyond red (%.0f px from red's centre, need %.0f)" % [gap, clear])
 
+
+func _test_weight_pin() -> void:
+	print("Weight pin")
+	var weight: PackedStringArray = PackedStringArray(["weight", "standard"])
+	# 1. Nothing below: falls to the bottom edge. Rope has plenty of slack.
+	_load([{"color": BLUE, "path": PackedVector2Array([Vector2(560, 300), Vector2(560, 700), Vector2(620, 1000)]), "height": 1.0,
+		"pins": weight}])
+	var world: RopeWorld = level.world
+	var w: WeightPin = world.ropes[0].pin_start as WeightPin
+	_check(w != null, "a level's \"weight\" pin is a WeightPin")
+	_steps(240)
+	_check(w.position.y > world.bounds.end.y - Pin.RADIUS - 3.0 and w.state == WeightPin.State.LANDED,
+		"with nothing below it falls to the bottom edge (y %.0f)" % w.position.y)
+	# 2. Held, it doesn't fall; released above a rope, it lands on it and pulls it down a little.
+	_load([
+		{"color": RED, "path": PackedVector2Array([Vector2(120, 700), Vector2(600, 700)]), "length": 520.0, "height": 1.0},
+		{"color": BLUE, "path": PackedVector2Array([Vector2(360, 1000), Vector2(360, 700), Vector2(420, 400)]), "height": 2.0, "pins": PackedStringArray(["standard", "weight"])},
+	])
+	world = level.world
+	var red: Rope = world.ropes[0]
+	w = world.ropes[1].pin_end as WeightPin
+	world.grab(w)
+	w.on_drag(Vector2(360, 450))
+	_steps(60)
+	_check(w.position.distance_to(Vector2(360, 450)) < 3.0, "held, it stays at the finger (%s)" % w.position.round())
+	var red_before: float = _lowest_near(red, 360.0)
+	level._held_touch = 0
+	level._drop_held()
+	_steps(180)
+	var red_after: float = _lowest_near(red, 360.0)
+	var touch: float = Pin.RADIUS + red.thickness * 0.5
+	_check(w.state != WeightPin.State.LANDED and red_after - w.position.y > touch - 3.0 and red_after - w.position.y < touch + 7.0,
+		"released above red, it rests on red (pin y %.0f, red y %.0f)" % [w.position.y, red_after])
+	_check(red_after - red_before > 2.0 and red_after - red_before < 80.0, "its weight pulls red down a little (%.0f px)" % (red_after - red_before))
+	# 3. Its own rope goes taut: it hangs.
+	_load([{"color": BLUE, "path": PackedVector2Array([Vector2(360, 200), Vector2(360, 500)]), "height": 1.0,
+		"pins": PackedStringArray(["standard", "weight"])}])
+	world = level.world
+	w = world.ropes[0].pin_end as WeightPin
+	_steps(120)
+	var hang_y: float = w.position.y
+	_steps(60)
+	_check(w.state != WeightPin.State.LANDED and absf(w.position.y - hang_y) < 2.0 and w.position.y < 520.0,
+		"a taut rope leaves it hanging in place (y %.0f, then %.0f)" % [hang_y, w.position.y])
+	_check(world.ropes[0].rest_length * 1.05 > w.position.distance_to(world.ropes[0].pin_start.position), "and its rope doesn't stretch")
+	# 4. Falling past a free slot locks it in.
+	var slot: Slot = null
+	for sl in level.slots:
+		if not sl.is_top:
+			slot = sl
+	_load([{"color": BLUE, "path": PackedVector2Array([slot.position + Vector2(0, -700), slot.position + Vector2(-80, -400), slot.position + Vector2(0, -150)]), "height": 1.0,
+		"length": 900.0, "pins": PackedStringArray(["standard", "weight"])}])
+	world = level.world
+	w = world.ropes[0].pin_end as WeightPin
+	level.set_physics_process(true)
+	for _i in 120:
+		level._physics_process(DT)
+	level.set_physics_process(false)
+	_check(w.slot == slot, "falling onto a free slot locks it in")
+
+
+
+func _test_balloon_pin() -> void:
+	print("Balloon pin")
+	var balloon: PackedStringArray = PackedStringArray(["standard", "balloon"])
+	# Nothing above: rises to the top edge.
+	_load([{"color": BLUE, "path": PackedVector2Array([Vector2(560, 1100), Vector2(200, 1100), Vector2(200, 700), Vector2(560, 700)]), "height": 1.0, "pins": balloon}])
+	var world: RopeWorld = level.world
+	var b: BalloonPin = world.ropes[0].pin_end as BalloonPin
+	_check(b != null, "a level's \"balloon\" pin is a BalloonPin")
+	_steps(360)
+	_check(b.position.y < world.bounds.position.y + Pin.RADIUS + 3.0, "with nothing above it floats to the top edge (y %.0f)" % b.position.y)
+	# A rope above stops it, without pushing the rope.
+	_load([
+		{"color": RED, "path": PackedVector2Array([Vector2(120, 400), Vector2(600, 400)]), "length": 520.0, "height": 1.0},
+		{"color": BLUE, "path": PackedVector2Array([Vector2(360, 1100), Vector2(200, 1100), Vector2(200, 900), Vector2(360, 900), Vector2(360, 650)]), "height": 2.0, "pins": balloon},
+	])
+	world = level.world
+	b = world.ropes[1].pin_end as BalloonPin
+	_steps(240)
+	var red_y: float = _lowest_near(world.ropes[0], 360.0)
+	var touch: float = Pin.RADIUS + world.ropes[0].thickness * 0.5
+	_check(b.state == BalloonPin.State.STOPPED and absf(b.position.y - red_y - touch) < 4.0,
+		"it stops under the rope above (pin y %.0f, red y %.0f, state %d)" % [b.position.y, red_y, b.state])
+	# Held, it stays put; a taut rope holds it down.
+	world.grab(b)
+	b.on_drag(Vector2(360, 800))
+	_steps(60)
+	_check(b.position.distance_to(Vector2(360, 800)) < 3.0, "held, it stays at the finger")
+	world.release()
+	_load([{"color": BLUE, "path": PackedVector2Array([Vector2(360, 900), Vector2(360, 600)]), "height": 1.0, "pins": balloon}])
+	world = level.world
+	b = world.ropes[0].pin_end as BalloonPin
+	_steps(120)
+	var y0: float = b.position.y
+	_steps(60)
+	_check(absf(b.position.y - y0) < 2.0 and y0 > 580.0, "a taut rope holds it in place (y %.0f)" % y0)
+
+
+func _test_sticky_pin() -> void:
+	print("Sticky pin")
+	_load([
+		{"color": RED, "path": PackedVector2Array([Vector2(150, 500), Vector2(570, 500)]), "length": 460.0, "height": 1.0},
+		{"color": BLUE, "path": PackedVector2Array([Vector2(360, 1000), Vector2(200, 1000), Vector2(200, 850), Vector2(360, 850), Vector2(360, 700)]), "height": 2.0,
+			"pins": PackedStringArray(["standard", "sticky"])},
+	])
+	var world: RopeWorld = level.world
+	var red: Rope = world.ropes[0]
+	var s: StickyPin = world.ropes[1].pin_end as StickyPin
+	_check(s != null, "a level's \"sticky\" pin is a StickyPin")
+	# Dropped away from any rope: stays put like a standard pin.
+	_drag(s, [Vector2(360, 760)] as Array[Vector2])
+	_check(not s.is_stuck() and s.position.distance_to(Vector2(360, 760)) < 3.0, "dropped away from ropes, it stays where dropped")
+	# Dropped next to red: sticks, and follows red when red moves.
+	_drag(s, [Vector2(360, 535)] as Array[Vector2])
+	_check(s.is_stuck() and s.stuck_rope == red, "dropped near red, it sticks to red")
+	_steps(30)
+	_drag(red.pin_end, [Vector2(570, 620)] as Array[Vector2])
+	_steps(60)
+	var point: Vector2 = s.stuck_point()
+	_check(s.position.distance_to(point) < 3.0 and red.points[s.stuck_index].y > 540.0,
+		"red moves and the sticky pin moves with it (%.1f px off)" % s.position.distance_to(point))
+	_check(world.is_settled(), "and the board still settles")
+	# Grabbing it again detaches it.
+	world.grab(s)
+	_check(not s.is_stuck(), "grabbing it again detaches it")
+	world.release()
+
+
+func _test_elastic_rope() -> void:
+	print("Elastic rope")
+	_load([{"color": BLUE, "path": PackedVector2Array([Vector2(200, 600), Vector2(400, 600)]), "height": 1.0, "elastic": true}])
+	var world: RopeWorld = level.world
+	var rope: Rope = world.ropes[0]
+	_check(rope.elastic and rope.thickness < Level.ROPE_THICKNESS, "an elastic rope is elastic and a little thinner")
+	world.grab(rope.pin_end)
+	for k in 60:
+		rope.pin_end.on_drag(Vector2(400, 600).lerp(Vector2(520, 600), float(k + 1) / 60.0))
+		world.step(DT)
+	_steps(30)
+	var held_stretch: float = world.stretch_of(rope)
+	_check(held_stretch > 1.4 and held_stretch <= Rope.ELASTIC_MAX_STRETCH + 0.03, "it stretches up to 1.5x under a pull (%.2fx)" % held_stretch)
+	world.grab(rope.pin_end)
+	rope.pin_end.on_drag(Vector2(640, 600))
+	_steps(60)
+	_check(world.stretch_of(rope) <= Rope.ELASTIC_MAX_STRETCH + 0.03, "but no further (%.2fx)" % world.stretch_of(rope))
+	world.release()
+	_steps(180)
+	_check(world.stretch_of(rope) < 1.05, "let go, it springs back (%.2fx)" % world.stretch_of(rope))
+	_check(rope.pin_end.position.x < 520.0, "pulling its free end back (x %.0f)" % rope.pin_end.position.x)
+	# A normal rope doesn't stretch.
+	_load([{"color": RED, "path": PackedVector2Array([Vector2(200, 600), Vector2(400, 600)]), "height": 1.0}])
+	world = level.world
+	world.grab(world.ropes[0].pin_end)
+	world.ropes[0].pin_end.on_drag(Vector2(520, 600))
+	_steps(60)
+	_check(world.stretch_of(world.ropes[0]) < 1.05, "a normal rope still doesn't stretch (%.2fx)" % world.stretch_of(world.ropes[0]))
+	world.release()
+
+
+func _test_progress() -> void:
+	print("Progress")
+	var path: String = "user://smoke_progress.cfg"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	var p: Progress = Progress.load_from(path)
+	_check(p.is_unlocked(0) and not p.is_unlocked(1) and p.total_stars() == 0, "fresh: only level 1 is open")
+	_check(p.record_win(0, 80.0, 2), "first win of level 1 is new")
+	_check(not p.record_win(0, 40.0, 3) and p.stars_for(0) == 3, "a better replay keeps the best stars")
+	p.record_win(0, 200.0, 1)
+	_check(p.stars_for(0) == 3 and is_equal_approx(p.best_times[0], 40.0), "a worse replay doesn't lower them")
+	_check(p.is_unlocked(1) and not p.is_unlocked(2) and p.next_unplayed(10) == 1, "winning level 1 opens level 2")
+	p.haptics_on = false
+	p.save()
+	var q: Progress = Progress.load_from(path)
+	_check(q.stars_for(0) == 3 and q.is_unlocked(1) and not q.haptics_on and q.music_on, "progress and settings survive a save and load")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+func _test_game_shell() -> void:
+	print("Game shell")
+	var path: String = "user://smoke_game.cfg"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	level.set_active(false)
+	var game: Game = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Game
+	game.progress_path = path
+	root.add_child(game)
+	var lv: Level = game.level
+	_check(game.is_home() and not lv.visible and lv.process_mode == Node.PROCESS_MODE_DISABLED, "starts on the home screen, play screen stopped")
+	_check(game.home.path.level_count == Level.level_count(), "the path shows every level (%d)" % Level.level_count())
+	_check(not game.home.path.tap(1), "level 2 is locked at first")
+	_check(game.home.path.tap(0) and not game.is_home() and lv.visible and lv.level_index == 0, "tapping level 1 plays it")
+	lv.set_paused(true)
+	_check(lv.paused and lv._pause.visible, "pause opens the pause menu")
+	var t0: float = lv.elapsed
+	lv.timer_started = true
+	lv._physics_process(DT)
+	_check(lv.elapsed == t0, "the timer stops while paused")
+	_check(not lv._pause.is_showing_help(), "How to play never opens by itself")
+	lv.set_paused(false)
+	_check(not lv.paused and not lv._pause.visible, "Resume closes it")
+	lv.level_won.emit(0, 50.0, 3)
+	_check(game.progress.is_unlocked(1) and Progress.load_from(path).stars_for(0) == 3, "a win is saved and opens level 2")
+	lv.home_requested.emit()
+	_check(game.is_home() and not lv.visible, "Levels goes back home")
+	_check(game.home.path.tap(1) and lv.level_index == 1, "level 2 can now be played")
+	game.show_home()
+	game.settings.open(game.progress)
+	game.settings._toggle("haptics")
+	_check(not Haptics.enabled and not game.progress.haptics_on, "the haptics toggle turns haptics off")
+	game.settings._toggle("haptics")
+	game.settings.close()
+	_check(Haptics.enabled and Progress.load_from(path).haptics_on, "and back on, saved")
+	game.queue_free()
+	level.set_active(true)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+## Lowest (largest y) point of `rope` within 40 px of x.
+func _lowest_near(rope: Rope, x: float) -> float:
+	var y: float = -INF
+	for p in rope.points:
+		if absf(p.x - x) < 40.0:
+			y = maxf(y, p.y)
+	return y

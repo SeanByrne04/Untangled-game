@@ -15,7 +15,8 @@ const FRAMES_PER_WAYPOINT: int = 30
 
 ## Each recipe: ropes, each with its solved route [[x, y], ...] - the first and last points
 ## are its two slots, and the points between let it bend (round the board edge, say). The
-## rope's length is the route's length times Level.ROPE_SLACK. Also: star times,
+## rope's length is the route's length times Level.ROPE_SLACK, "pins" optionally gives
+## its two pin types (default standard) and "type" its rope type ("normal" or "elastic"). Also: star times,
 ## difficulty and the wanted number of starting crossings [min, max]. Every pin end is
 ## dragged once in the scramble, in random order, across another rope.
 const RECIPES: Dictionary = {
@@ -53,7 +54,7 @@ func _initialize() -> void:
 	for arg in OS.get_cmdline_user_args():
 		var kv: PackedStringArray = arg.trim_prefix("--").split("=", true, 1)
 		_args[kv[0]] = kv[1] if kv.size() > 1 else "true"
-	level = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Level
+	level = (load("res://scenes/level.tscn") as PackedScene).instantiate() as Level
 	root.add_child(level)
 
 
@@ -68,7 +69,7 @@ func _process(_delta: float) -> bool:
 		_ok = _author(int(_args.get("level", "0")))
 		if not _args.has("shot"):
 			quit(0 if _ok else 1)
-	elif _frame == 4:
+	elif _frame == 4 and _args.has("shot"):
 		root.get_texture().get_image().save_png(_args["shot"])
 		quit(0 if _ok else 1)
 	return false
@@ -123,7 +124,9 @@ func _scramble(number: int, recipe: Dictionary, seed: int) -> LevelData:
 			slot_data.append({"color": ropes[k]["color"], "at": at})
 		var length: float = _path_length(route) * Level.ROPE_SLACK
 		lengths.append(length)
-		specs.append({"color": color, "path": _with_slack(route, length), "height": 1.0})
+		var pins: PackedStringArray = PackedStringArray(ropes[k].get("pins", ["standard", "standard"]))
+		specs.append({"color": color, "path": _with_slack(route, length), "height": 1.0, "pins": pins,
+			"elastic": ropes[k].get("type", "normal") == "elastic"})
 		ends.append(Vector2i(k, 0))
 		ends.append(Vector2i(k, 1))
 	level.build_slots(slot_list)
@@ -196,7 +199,8 @@ func _scramble(number: int, recipe: Dictionary, seed: int) -> LevelData:
 	for k in world.ropes.size():
 		var rope: Rope = world.ropes[k]
 		# Every point, so the level reloads with exactly the same crossings.
-		data.ropes.append({"color": ropes[k]["color"], "path": rope.points.duplicate(), "length": snappedf(lengths[k], 0.1), "pins": PackedStringArray(["standard", "standard"])})
+		data.ropes.append({"color": ropes[k]["color"], "path": rope.points.duplicate(), "length": rope.rest_length,
+			"pins": PackedStringArray(ropes[k].get("pins", ["standard", "standard"])), "type": ropes[k].get("type", "normal")})
 	for c in world.crossings:
 		data.crossings.append({"over": world.ropes.find(c.top), "under": world.ropes.find(c.bottom()), "at": c.point})
 	data.solution = solution

@@ -18,7 +18,7 @@ const COLORS: Dictionary = {
 	"orange": Color("#e5732a"),
 }
 ## Pin types a level may use (more arrive in Phase 3).
-const PIN_TYPES: PackedStringArray = ["standard"]
+const PIN_TYPES: PackedStringArray = ["standard", "weight", "balloon", "sticky"]
 
 var id: String = ""
 var seed: int = 0
@@ -29,7 +29,8 @@ var difficulty: int = 0
 var star_times: Array[float] = []
 ## Each: {color: String, at: Vector2} - anywhere on the board.
 var slots: Array[Dictionary] = []
-## Each: {color: String, path: PackedVector2Array, length: float (<= 0 = auto), pins: PackedStringArray}
+## Each: {color: String, path: PackedVector2Array, length: float (<= 0 = auto), pins: PackedStringArray,
+## type: String ("normal" or "elastic")}
 var ropes: Array[Dictionary] = []
 ## Each: {over: int, under: int, at: Vector2} (rope indices).
 var crossings: Array[Dictionary] = []
@@ -108,7 +109,11 @@ static func from_dict(d: Dictionary) -> LevelData:
 			if not PIN_TYPES.has(pin):
 				level.errors.append("rope %d: unknown pin type '%s'" % [k, pin])
 		var length: Variant = r.get("length", "auto")
+		var type: String = str(r.get("type", "normal"))
+		if not type in ["normal", "elastic"]:
+			level.errors.append("rope %d: unknown type '%s'" % [k, type])
 		level.ropes.append({
+			"type": type,
 			"color": color,
 			"path": path,
 			"length": -1.0 if length is String else float(length),
@@ -170,8 +175,9 @@ func to_dict() -> Dictionary:
 			path.append([snappedf(p.x, 0.1), snappedf(p.y, 0.1)])
 		rope_list.append({
 			"color": r["color"],
-			"length": "auto" if r["length"] <= 0.0 else snappedf(r["length"], 0.1),
+			"length": "auto" if r["length"] <= 0.0 else r["length"],
 			"pins": Array(r["pins"]),
+			"type": r.get("type", "normal"),
 			"path": path,
 		})
 	var slot_list: Array = []

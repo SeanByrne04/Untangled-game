@@ -41,10 +41,15 @@ Rules for working through this file are in CLAUDE.md ("Workflow"). In short: go 
 ## Phase 3 - Pin types
 - [x] 3.1 Base `Pin` class with hooks (pin-types skill).
   - Added self-moving hooks (`is_self_moving`, `self_target`, `on_blocked`, `on_snapped`, `world`); RopeWorld moves any number of pins per substep, each limited by its rope's length; `clearance()` and `press()` queries for falling/resting pins; Level snaps a self-moving pin into a free slot it touches.
-- [ ] 3.2 Weight pin + its milestone test level.
-- [ ] 3.3 Balloon pin + milestone test level.
-- [ ] 3.4 Sticky pin + milestone test level.
-- [ ] 3.5 Elastic rope + milestone test level.
+- [x] 3.2 Weight pin + its milestone test level.
+  - WeightPin: falls (gravity, capped), lands on slot/edge/rope, presses the rope under it, hangs when its rope is taut. Milestone level is level 15, made by the generator (4.4).
+- [x] 3.3 Balloon pin + milestone test level.
+  - BalloonPin: rises at 150 px/s until a rope above, the top edge or a slot; held down by a taut rope. Milestone: level 30 (generator).
+- [x] 3.4 Sticky pin + milestone test level.
+  - StickyPin: dropped within 50 px of another rope, sticks just clear of it and follows it; grabbing detaches. Milestone: level 45 (generator).
+- [x] 3.5 Elastic rope + milestone test level.
+  - `"type": "elastic"` ropes: stretch to 1.5x while pulled, spring back once let go; thinner, striped. Milestone: level 60 (generator).
+  - Run on without GATE 3 (Sean away, asked for a continuous run): pins are covered by smoke tests, not yet playtested.
 - [ ] 3.6 [BLOCKED: Sean] Pin types #5 and #6 - Sean picks them, then spec them in pin-types skill.
 - **GATE 3** - Sean tries each new pin's milestone level.
 
@@ -57,12 +62,17 @@ Rules for working through this file are in CLAUDE.md ("Workflow"). In short: go 
 - **GATE 4** - Sean plays a sample (e.g. 1, 10, 15, 16, 30, 50, 75, 100) and gives difficulty feedback.
 
 ## Phase 5 - Game shell
-- [ ] 5.1 Home screen: scrollable winding level path, world colour themes, milestone markers.
-- [ ] 5.2 Save/load progress (unlocked levels, stars, settings) locally.
-- [ ] 5.3 Settings: music, sound, haptics toggles; placeholders for privacy options + restore purchase.
+- [x] 5.1 Home screen: scrollable winding level path, world colour themes, milestone markers.
+  - Done early (Sean asked for the main menu during the continuous run). `scenes/main.tscn` is now the Game shell; the play screen moved to `scenes/level.tscn`. Play continues at the first unwon level; levels unlock in order.
+- [x] 5.2 Save/load progress (unlocked levels, stars, settings) locally.
+  - `Progress` in user://progress.cfg: best stars and time per level, settings.
+- [x] 5.3 Settings: music, sound, haptics toggles; placeholders for privacy options + restore purchase.
+  - Music/sound toggles are saved but there is no audio yet (5.4).
 - [ ] 5.4 Audio: SFX (grab, drop, slot snap, win) + calm music loop (placeholder assets OK, list them for Sean).
-- [ ] 5.5 Haptics on slot snap and win (respects toggle).
-- [ ] 5.6 Pause menu with optional "How to play" (never opens by itself).
+- [x] 5.5 Haptics on slot snap and win (respects toggle).
+  - `Haptics.buzz`; also used by the weight pin landing.
+- [x] 5.6 Pause menu with optional "How to play" (never opens by itself).
+  - Resume / Restart / How to play / Levels; the timer stops while paused. Android Back pauses, or quits from the home screen.
 - [ ] 5.7 Flat minimal default style polish (colours, fonts, spacing), portrait layouts on several aspect ratios.
 - **GATE 5** - Sean plays a full session from the home screen on his phone.
 

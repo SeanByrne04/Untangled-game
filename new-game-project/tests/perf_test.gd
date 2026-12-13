@@ -14,7 +14,7 @@ var _ran: bool = false
 
 
 func _initialize() -> void:
-	var level: Level = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Level
+	var level: Level = (load("res://scenes/level.tscn") as PackedScene).instantiate() as Level
 	root.add_child(level)
 
 

@@ -8,8 +8,13 @@ extends RefCounted
 ## collides with other ropes, so the pin can travel over them.
 const LIFT_HEIGHT: float = 1000.0
 
+## Elastic rope (pin-types skill): stretches up to ELASTIC_MAX_STRETCH x its rest length
+## under tension and springs back when released.
+const ELASTIC_MAX_STRETCH: float = 1.5
+
 var color: Color
 var thickness: float
+var elastic: bool = false
 var rest_length: float
 var segment_length: float
 

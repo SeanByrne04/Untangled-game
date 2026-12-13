@@ -37,7 +37,8 @@ One JSON file per level in `new-game-project/levels/`, named `level_NNN.json` (`
 | `slots[]` | Each slot's colour and centre `at` (board pixels), anywhere on the board: centres inside x 50-670, y 130-1130, at least 80 px apart. Every pin needs a slot of its colour. |
 | `ropes[].color` | Colour name: `red`, `blue`, `green`, `yellow`, `purple`, `orange`. |
 | `ropes[].length` | Rope length in px - for authored levels, the rope's solved route between its two slots x 1.05 (design rule). `"auto"` = the two slots of its colour furthest apart x 1.05. |
-| `ropes[].pins` | Pin type at each end, start first: currently only `standard`. |
+| `ropes[].pins` | Pin type at each end, start first: `standard`, `weight`, `balloon` or `sticky` (see the pin-types skill). |
+| `ropes[].type` | Optional rope type: `normal` (default) or `elastic`. |
 | `ropes[].path` | Starting shape, start pin first, in board pixels (720 x 1280 portrait). Scaled about its centre to the rope's length. |
 | `crossings[]` | Starting over/under: rope `over` lies on top of rope `under` at the crossing nearest `at`. Crossings not listed default to the later rope (higher index) on top. |
 | `solution[]` | Optional known solution, replayed by the smoke test to prove the level is solvable (never shown to players). Each step `{"rope": i, "end": "start"\|"end", "path": [[x, y], ...]}` drags that rope's pin through the points, then lets go (it snaps into a slot it touches). |

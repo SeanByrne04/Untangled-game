@@ -13,6 +13,8 @@ const OUTLINE_DARKEN: float = 0.4
 ## Knot-diagram gap: where a rope is patched on top, a band this wide (px, each side) in the
 ## board colour is drawn under it, so the rope underneath shows a clear break.
 const GAP: float = 5.0
+## Elastic ropes: a stripe every this many rope points.
+const STRIPE_EVERY: int = 3
 const GAP_COLOR: Color = Color("#f6f5f2")
 const SHADOW_OFFSET: Vector2 = Vector2(6, 10)
 const SHADOW_COLOR: Color = Color(0, 0, 0, 0.18)
@@ -47,6 +49,8 @@ func refresh() -> void:
 		var z: int = int(rope.base_height) * 2
 		_set_line(_base[k * 2], _curves[k], rope.thickness + OUTLINE_EXTRA, _outline(rope), z, true)
 		_set_line(_base[k * 2 + 1], _curves[k], rope.thickness, rope.color, z + 1, true)
+		if rope.elastic:
+			_draw_stripes(rope, z + 1)
 
 	# 2. At each crossing, the top rope is redrawn over the bottom one.
 	for c in world.crossings:
@@ -132,6 +136,17 @@ func _patch_range(rope: Rope, from: int, to: int, z: int) -> void:
 	_set_line(_take(), outline_pts, rope.thickness + OUTLINE_EXTRA + 2.0 * GAP, GAP_COLOR, z - 1, false)
 	_set_line(_take(), outline_pts, rope.thickness + OUTLINE_EXTRA, _outline(rope), z, false)
 	_set_line(_take(), fill_pts, rope.thickness, rope.color, z + 1, true)
+
+
+## Elastic rope: light stripes across it at every STRIPE_EVERY-th point. They are tied to
+## the rope's points, so they spread apart visibly as the rope stretches.
+func _draw_stripes(rope: Rope, z: int) -> void:
+	var pts: PackedVector2Array = rope.points
+	var half: float = rope.thickness * 0.5 - 2.0
+	for i in range(STRIPE_EVERY, pts.size() - STRIPE_EVERY, STRIPE_EVERY):
+		var along: Vector2 = (pts[i + 1] - pts[i - 1]).normalized()
+		var across: Vector2 = along.orthogonal() * half
+		_set_line(_take(), PackedVector2Array([pts[i] - across, pts[i] + across]), 4.0, rope.color.lightened(0.55), z, false)
 
 
 func _draw_lifted(rope: Rope, from: int, to: int, under: bool) -> void:

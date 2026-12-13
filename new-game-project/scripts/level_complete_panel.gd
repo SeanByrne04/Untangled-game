@@ -1,12 +1,13 @@
 class_name LevelCompletePanel
 extends Control
-## Level-complete screen: finish time, 1-3 stars, Replay and Next. Covers the board with a
+## Level-complete screen: finish time, 1-3 stars, Replay, Next and Levels (home). Covers the board with a
 ## light dimmer; nothing here can fail or block progress (player-promises).
 
 signal replay_pressed
 signal next_pressed
+signal home_pressed
 
-const CARD_SIZE: Vector2 = Vector2(560, 520)
+const CARD_SIZE: Vector2 = Vector2(560, 600)
 const CARD_COLOR: Color = Color("#ffffff")
 const DIM_COLOR: Color = Color(0.1, 0.1, 0.1, 0.35)
 const TEXT_COLOR: Color = Color("#222222")
@@ -35,11 +36,15 @@ func _ready() -> void:
 	_stars.size = Vector2(CARD_SIZE.x, 100)
 	_stars.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_stars)
-	var y: float = card_pos.y + CARD_SIZE.y - BUTTON_SIZE.y - 50.0
+	var y: float = card_pos.y + CARD_SIZE.y - BUTTON_SIZE.y - 130.0
 	_replay = _button("Replay", Vector2(card_pos.x + 40.0, y), Color("#e9e6df"), TEXT_COLOR)
 	_replay.pressed.connect(func() -> void: replay_pressed.emit())
 	_next = _button("Next", Vector2(card_pos.x + CARD_SIZE.x - 40.0 - BUTTON_SIZE.x, y), Color("#3e7bfa"), Color.WHITE)
 	_next.pressed.connect(func() -> void: next_pressed.emit())
+	var home: Button = UiStyle.button("Levels", Vector2(card_pos.x + (CARD_SIZE.x - 220.0) * 0.5, card_pos.y + CARD_SIZE.y - 100.0),
+		Vector2(220, 70), CARD_COLOR, UiStyle.MUTED, 30)
+	home.pressed.connect(func() -> void: home_pressed.emit())
+	add_child(home)
 
 
 func _draw() -> void:

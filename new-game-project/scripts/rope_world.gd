@@ -26,6 +26,13 @@ const CURVATURE_PASSES: int = 2
 const LIFT_POINTS: int = 2
 ## The held pin can't pull its rope longer than this (rope pulls taut instead).
 const MAX_STRETCH: float = 1.04
+## How strongly (per solver iteration) a stretched elastic segment pulls back to its rest length.
+const ELASTIC_STIFFNESS: float = 0.06
+## Elastic spring-back: a free end moves back this share of the rope's excess length per
+## frame, at most ELASTIC_RECOIL_MAX px, while the excess is over ELASTIC_RECOIL_MIN px.
+const ELASTIC_RECOIL_RATE: float = 0.08
+const ELASTIC_RECOIL_MAX: float = 5.0
+const ELASTIC_RECOIL_MIN: float = 3.0
 ## Held pin smoothing: fraction of the way to the finger per substep, and max px per substep.
 const PIN_FOLLOW: float = 0.35
 const MAX_PIN_STEP: float = 6.0
@@ -342,6 +349,7 @@ func step(delta: float) -> void:
 	var t0: int = Time.get_ticks_usec()
 	for pin in pins:
 		pin.physics_step(delta)
+	_elastic_recoil()
 	for m in _movers():
 		_wake_for(m.rope)
 	var damping: float = pow(DAMPING, 1.0 / float(SUBSTEPS))
@@ -374,7 +382,7 @@ func step(delta: float) -> void:
 			_substep(damping)
 			var retry: bool = false
 			for k in movers.size():
-				if _stretch(movers[k].rope) <= MAX_STRETCH:
+				if _stretch(movers[k].rope) <= max_stretch(movers[k].rope):
 					continue
 				if attempt[k] == 2:
 					blocked[k] = 1
@@ -436,10 +444,12 @@ func _substep(damping: float) -> void:
 ## Where a moving pin goes this substep: eased toward `goal`, at most MAX_PIN_STEP,
 ## never farther from its other pin than the rope is long, and inside the board.
 func _pin_target(pin: Pin, goal: Vector2) -> Vector2:
-	var move: Vector2 = (goal - pin.position) * PIN_FOLLOW
+	# A finger is eased toward; a self-moving pin already asks for one small step, so it goes there.
+	var follow: float = PIN_FOLLOW if pin == held_pin or pin == gliding_pin else 1.0
+	var move: Vector2 = (goal - pin.position) * follow
 	var target: Vector2 = pin.position + move.limit_length(MAX_PIN_STEP)
 	var anchor: Vector2 = other_pin(pin).position
-	var reach: float = pin.rope.rest_length * 0.995
+	var reach: float = pin.rope.rest_length * (Rope.ELASTIC_MAX_STRETCH * 0.97 if pin.rope.elastic else 0.995)
 	var off: Vector2 = target - anchor
 	if off.length() > reach:
 		target = anchor + off.normalized() * reach
@@ -475,6 +485,7 @@ func _solve_distance(backward: bool) -> void:
 		if _rope_awake[_rope_of[rope.first]] == 0:
 			continue
 		var seg: float = rope.segment_length
+		var seg_max: float = seg * Rope.ELASTIC_MAX_STRETCH
 		var n: int = rope.point_count() - 1
 		for k in n:
 			var p: int = rope.first + (n - 1 - k if backward else k)
@@ -489,7 +500,11 @@ func _solve_distance(backward: bool) -> void:
 			var w: float = wa + wb
 			if w == 0.0:
 				continue
-			var corr: Vector2 = delta * ((dist - seg) / (dist * w))
+			var want: float = dist - seg
+			if rope.elastic and dist > seg:
+				# Elastic: a soft spring back toward rest length, hard stop at the max stretch.
+				want = maxf(dist - seg_max, (dist - seg) * ELASTIC_STIFFNESS)
+			var corr: Vector2 = delta * (want / (dist * w))
 			_pos[p] = a + corr * wa
 			_pos[p + 1] = b - corr * wb
 
@@ -501,7 +516,7 @@ func _solve_tethers() -> void:
 	for rope in ropes:
 		if _rope_awake[_rope_of[rope.first]] == 0:
 			continue
-		var seg: float = rope.segment_length
+		var seg: float = rope.segment_length * (Rope.ELASTIC_MAX_STRETCH if rope.elastic else 1.0)
 		var last: int = rope.point_count() - 1
 		var a: Vector2 = _pos[rope.first]
 		var b: Vector2 = _pos[rope.first + last]
@@ -557,9 +572,9 @@ func _goal_of(pin: Pin) -> Vector2:
 	return pin.self_target
 
 
-## How far `pin` could move along `dir` (unit) - up to `max_dist` - before touching a rope
-## or the board edge. Its own rope's last few segments next to it don't count, nor do
-## lifted ends. 0 if it already touches something that way.
+## How far `pin` could move along `dir` (unit) - up to `max_dist` - before touching another
+## rope or the board edge. Its own rope and lifted ends don't count. 0 if it already
+## touches something that way.
 func clearance(pin: Pin, dir: Vector2, max_dist: float) -> float:
 	var limit: float = max_dist
 	# Board edge.
@@ -585,29 +600,39 @@ func clearance(pin: Pin, dir: Vector2, max_dist: float) -> float:
 	return lo
 
 
-## True if a pin centred at `c` would touch any rope (see clearance()).
+## True if a pin centred at `c` would touch any other rope (see clearance()). Its own rope
+## never stops it: that is dragged or pushed along instead.
 func _pin_touches_rope_at(pin: Pin, c: Vector2) -> bool:
 	for rope in ropes:
-		var skip_from: int = rope.segment_count()
-		var skip_to: int = -1
 		if rope == pin.rope:
-			var skip: int = ceili((Pin.RADIUS + rope.thickness * 0.5 + COLLISION_MARGIN) / rope.segment_length) + 1
-			if rope.end_index_of(pin) == 0:
-				skip_from = 0
-				skip_to = skip
-			else:
-				skip_from = rope.segment_count() - 1 - skip
-				skip_to = rope.segment_count() - 1
+			continue
 		var touch: float = Pin.RADIUS + rope.thickness * 0.5
 		for i in rope.segment_count():
-			if i >= skip_from and i <= skip_to:
-				continue
 			var p: int = rope.first + i
 			if _height[p] >= Rope.LIFT_HEIGHT or _height[p + 1] >= Rope.LIFT_HEIGHT:
 				continue
 			if Geometry2D.get_closest_point_to_segment(c, _pos[p], _pos[p + 1]).distance_squared_to(c) < touch * touch:
 				return true
 	return false
+
+
+## The point on another rope (not `pin`'s own, not lifted) nearest `pin`, if within
+## `radius` of its centre line: {rope, index}, or {} if none.
+func nearest_rope_point(pin: Pin, radius: float) -> Dictionary:
+	var best: Dictionary = {}
+	var best_d: float = radius * radius
+	for rope in ropes:
+		if rope == pin.rope:
+			continue
+		for i in rope.point_count():
+			var p: int = rope.first + i
+			if _height[p] >= Rope.LIFT_HEIGHT:
+				continue
+			var d: float = _pos[p].distance_squared_to(pin.position)
+			if d < best_d:
+				best_d = d
+				best = {"rope": rope, "index": i}
+	return best
 
 
 ## Pushes the rope points touching `pin` (other ropes only) by `push` - a weight pin's load
@@ -751,6 +776,41 @@ func _stretch(rope: Rope) -> float:
 	for p in range(rope.first, rope.first + rope.point_count() - 1):
 		total += _pos[p].distance_to(_pos[p + 1])
 	return total / rope.rest_length
+
+
+## A stretched elastic rope springs back once neither end is held or moving: each free end
+## (not sitting in a slot) is pulled back along the rope, a little each frame, until the
+## rope is at its rest length. Ends in slots stay, so the rope pulls on its tangle instead.
+func _elastic_recoil() -> void:
+	for k in ropes.size():
+		var rope: Rope = ropes[k]
+		if not rope.elastic:
+			continue
+		var excess: float = (_stretch(rope) - 1.0) * rope.rest_length
+		if excess < ELASTIC_RECOIL_MIN:
+			continue
+		# Only once let go: while an end is held (or moving) the stretch is the player's pull.
+		if _pin_is_moving(rope.pin_start) or _pin_is_moving(rope.pin_end):
+			continue
+		var last: int = rope.point_count() - 1
+		for end in 2:
+			var pin: Pin = rope.pin_start if end == 0 else rope.pin_end
+			if _pin_is_moving(pin) or pin.slot != null:
+				continue
+			var next: Vector2 = _pos[rope.first + (1 if end == 0 else last - 1)]
+			var pull: float = minf(excess * ELASTIC_RECOIL_RATE, ELASTIC_RECOIL_MAX)
+			pin.position = _clamp_point(pin.position + (next - pin.position).limit_length(pull), 0.0)
+			_wake_rope(k)
+
+
+## How far `rope` may stretch before a moving pin is stopped (ratio of rest length).
+func max_stretch(rope: Rope) -> float:
+	return Rope.ELASTIC_MAX_STRETCH if rope.elastic else MAX_STRETCH
+
+
+## Current length / rest length of `rope`.
+func stretch_of(rope: Rope) -> float:
+	return _stretch(rope)
 
 
 ## The rope lying over `pin` (its rope end goes under that rope right where the pin is),

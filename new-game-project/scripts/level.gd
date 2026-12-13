@@ -17,6 +17,8 @@ const LEVELS_DIR: String = "res://levels/"
 ## Target rope segment length (px). Short segments keep ropes smooth (rope-physics skill).
 const SEGMENT_LENGTH: float = 10.0
 const ROPE_THICKNESS: float = 20.0
+## Elastic ropes are drawn (and collide) a little thinner.
+const ELASTIC_THICKNESS: float = 16.0
 ## Slack on top of a rope's length: a level file's `auto` length is the two slots of the
 ## rope's colour furthest apart times this; authored levels use the solved route times this.
 const ROPE_SLACK: float = 1.05
@@ -24,6 +26,11 @@ const ROPE_SLACK: float = 1.05
 const DEFAULT_STAR_TIMES: Array[float] = [60.0, 120.0]
 ## A touch only grabs a pin after the finger travels this far (px). Taps do nothing.
 const DRAG_THRESHOLD: float = 10.0
+
+## Emitted once when a level loaded from a file is won.
+signal level_won(index: int, seconds: float, stars: int)
+## Pause menu "Levels", or Next after the last level when loop_levels is off.
+signal home_requested
 
 const RED: Color = Color("#e5484d")
 const BLUE: Color = Color("#3e7bfa")
@@ -44,6 +51,10 @@ var star_times: Array[float] = DEFAULT_STAR_TIMES.duplicate()
 var elapsed: float = 0.0
 var timer_started: bool = false
 var won: bool = false
+## Pause menu open: the board and timer stop and touches are ignored.
+var paused: bool = false
+## Next after the last level goes back to level 1 (true) or asks for the home screen.
+var loop_levels: bool = true
 
 var _slot_layer: Node2D
 var _specs: Array[Dictionary] = []
@@ -57,6 +68,8 @@ var _pending_start: Vector2 = Vector2.ZERO
 var _active_touches: Dictionary = {}
 var _timer_label: Label
 var _complete: LevelCompletePanel
+var _pause: PausePanel
+var _hud: CanvasLayer
 
 
 func _ready() -> void:
@@ -131,10 +144,14 @@ func replay() -> void:
 	build_level()
 
 
-## Level-complete screen: Next goes to the next level file, or back to level 1 after the last.
+## Level-complete screen: Next goes to the next level file; after the last, back to level 1
+## (or the home screen when loop_levels is off).
 func next_level() -> void:
 	var next: int = level_index + 1 if data != null else level_index
 	if next >= level_count():
+		if not loop_levels:
+			home_requested.emit()
+			return
 		next = 0
 	load_level(next)
 
@@ -155,6 +172,12 @@ static func level_count() -> int:
 
 static func make_pin(type: String) -> Pin:
 	match type:
+		"weight":
+			return WeightPin.new()
+		"balloon":
+			return BalloonPin.new()
+		"sticky":
+			return StickyPin.new()
 		_:
 			return StandardPin.new()
 
@@ -193,6 +216,7 @@ func apply_level_data(level_data: LevelData) -> void:
 			"path": r["path"],
 			"length": level_data.auto_length(r["color"], ROPE_SLACK) if length <= 0.0 else length,
 			"pins": r["pins"],
+			"elastic": r["type"] == "elastic",
 			"height": 1.0,
 		})
 	build_from_specs(specs, level_data.crossings)
@@ -238,7 +262,7 @@ func build_level() -> void:
 	build_from_specs(_specs, _crossing_tops)
 
 
-## Lays out ropes from specs: {color, path, length?, pins?, height?, height_from?, height_after?}.
+## Lays out ropes from specs: {color, path, length?, pins?, elastic?, exact?, height?, height_from?, height_after?}.
 ## Rope length = path length, or `length` with the path scaled to fit. Heights decide the
 ## starting over/under at each crossing (ties: the later rope is on top), then
 ## `crossing_tops` ({over, under, at} - rope indices and a point) overrides the crossing of
@@ -255,6 +279,9 @@ func build_from_specs(specs: Array[Dictionary], crossing_tops: Array[Dictionary]
 	won = false
 	_held_touch = -1
 	_pending_pin = null
+	if _pause != null:
+		paused = false
+		_pause.close()
 	for k in specs.size():
 		var spec: Dictionary = specs[k]
 		var path: PackedVector2Array = spec["path"]
@@ -276,6 +303,9 @@ func build_from_specs(specs: Array[Dictionary], crossing_tops: Array[Dictionary]
 			var t: float = float(i) / float(rope.point_count() - 1)
 			rope.heights[i] = h_after if t >= split else h
 		rope.base_height = float(k)
+		if spec.get("elastic", false):
+			rope.elastic = true
+			rope.thickness = ELASTIC_THICKNESS
 		var pins: PackedStringArray = spec.get("pins", PackedStringArray(["standard", "standard"]))
 		world.add_rope(rope, make_pin(pins[0]), make_pin(pins[1]))
 	world.detect_initial_crossings()
@@ -289,12 +319,39 @@ func build_from_specs(specs: Array[Dictionary], crossing_tops: Array[Dictionary]
 
 
 func _physics_process(delta: float) -> void:
+	if paused:
+		return
 	world.step(delta)
 	_snap_self_moving()
 	if not won and is_solved():
 		won = true
+		Haptics.buzz(Haptics.WIN_MS)
 		_update_hud()
+		if data != null:
+			level_won.emit(level_index, elapsed, stars_for(elapsed, star_times))
 	tick_timer(delta)
+
+
+## Opens the pause menu (or closes it with on = false).
+func set_paused(on: bool) -> void:
+	if on and won:
+		return
+	if on and world.held_pin != null:
+		_drop_held()
+	_held_touch = -1
+	_pending_pin = null
+	paused = on
+	if on:
+		_pause.open()
+	else:
+		_pause.close()
+
+
+## Shows and runs the play screen (on) or hides and stops it (off, e.g. on the home screen).
+func set_active(on: bool) -> void:
+	visible = on
+	_hud.visible = on
+	process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
 
 
 ## Advances the timer once the player has started moving pins, until the level is won.
@@ -345,7 +402,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif _active_touches.size() == 4 and OS.is_debug_build():
 				overlay.toggle()  # undo the 3-finger toggle that fired a moment ago
 				toggle_stress_layout()
-			if _held_touch < 0 and not won:
+			if _held_touch < 0 and not won and not paused:
 				var pin: Pin = _pin_at(touch.position)
 				if pin != null:
 					# Not grabbed yet: a tap must change nothing.
@@ -424,6 +481,7 @@ func _try_snap(pin: Pin) -> bool:
 	world.glide_pin(pin, best.position)
 	pin.slot = best
 	best.occupant = pin
+	Haptics.buzz(Haptics.SNAP_MS)
 	return true
 
 
@@ -431,6 +489,7 @@ func _try_snap(pin: Pin) -> bool:
 
 func _build_hud() -> void:
 	var layer: CanvasLayer = CanvasLayer.new()
+	_hud = layer
 	add_child(layer)
 	_timer_label = Label.new()
 	_timer_label.position = Vector2(24, 18)
@@ -438,14 +497,12 @@ func _build_hud() -> void:
 	_timer_label.add_theme_color_override("font_color", Color("#333333"))
 	layer.add_child(_timer_label)
 
-	var reset: Button = Button.new()
-	reset.text = "Reset"
-	reset.position = Vector2(VIEW_SIZE.x - 164, 14)
-	reset.size = Vector2(140, 62)
-	reset.add_theme_font_size_override("font_size", 28)
-	reset.focus_mode = Control.FOCUS_NONE
+	var reset: Button = UiStyle.button("Reset", Vector2(VIEW_SIZE.x - 270, 14), Vector2(140, 62), UiStyle.NEUTRAL, UiStyle.TEXT, 28)
 	reset.pressed.connect(build_level)
 	layer.add_child(reset)
+	var pause: Button = UiStyle.button("II", Vector2(VIEW_SIZE.x - 114, 14), Vector2(90, 62), UiStyle.NEUTRAL, UiStyle.TEXT, 30)
+	pause.pressed.connect(set_paused.bind(true))
+	layer.add_child(pause)
 
 	_level_label = Label.new()
 	_level_label.position = Vector2(0, 18)
@@ -459,6 +516,12 @@ func _build_hud() -> void:
 	layer.add_child(_complete)
 	_complete.replay_pressed.connect(replay)
 	_complete.next_pressed.connect(next_level)
+	_complete.home_pressed.connect(func() -> void: home_requested.emit())
+	_pause = PausePanel.new()
+	layer.add_child(_pause)
+	_pause.resume_pressed.connect(set_paused.bind(false))
+	_pause.restart_pressed.connect(build_level)
+	_pause.home_pressed.connect(func() -> void: home_requested.emit())
 
 
 func _update_timer_label() -> void:
@@ -469,6 +532,9 @@ func _update_hud() -> void:
 	_update_timer_label()
 	if won:
 		var last: bool = level_index >= level_count() - 1
-		_complete.open(level_index + 1, elapsed, stars_for(elapsed, star_times), "Level 1" if last else "Next")
+		var next_text: String = "Next"
+		if last:
+			next_text = "Level 1" if loop_levels else "Levels"
+		_complete.open(level_index + 1, elapsed, stars_for(elapsed, star_times), next_text)
 	else:
 		_complete.close()
