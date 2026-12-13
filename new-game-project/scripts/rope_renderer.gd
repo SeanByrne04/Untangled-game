@@ -2,16 +2,23 @@ class_name RopeRenderer
 extends Node2D
 ## Draws ropes as smooth curves: each rope's simulation points are run through a
 ## Catmull-Rom spline and drawn with Line2D (round joints and caps, antialiased).
+## Ropes are shaded as rounded tubes (a gradient across the line's width).
 ## Layering: ropes in draw order, then at every crossing the top rope is patched over the
-## bottom one, then the held pin's lifted end (with a shadow). Pins sit above all of it,
+## bottom one, casting a soft shadow on it, then the held pin's lifted end (with a shadow). Pins sit above all of it,
 ## except a pin going under a rope, which is drawn under that rope.
 
 ## Curve points per rope segment.
 const SUBDIVISIONS: int = 3
 const OUTLINE_EXTRA: float = 5.0
-## Knot-diagram gap: where a rope is patched on top, a band this wide (px, each side) in the
-## board colour is drawn under it, so the rope underneath shows a clear break.
+## Where a rope is patched on top it casts a soft shadow on the rope underneath, reaching
+## this far (px) beyond its outline on each side.
 const GAP: float = 5.0
+const CROSS_SHADOW: Color = Color(0, 0, 0, 0.2)
+const CROSS_SHADOW_SHIFT: Vector2 = Vector2(2, 4)
+## Tube shading across a rope: [position from one edge to the other, brightness].
+const TUBE_SHADE: Array[Vector2] = [Vector2(0.0, 0.72), Vector2(0.16, 0.95), Vector2(0.34, 1.0), Vector2(0.6, 0.92), Vector2(1.0, 0.62)]
+## The fill colour is lightened by this so the shaded tube averages out near its true colour.
+const TUBE_LIGHTEN: float = 0.14
 ## Elastic ropes: a stripe every this many rope points.
 const STRIPE_EVERY: int = 3
 const SHADOW_OFFSET: Vector2 = Vector2(6, 10)
@@ -26,6 +33,7 @@ const Z_TOP: int = 300
 
 var world: RopeWorld
 
+var _tube: ImageTexture = _make_tube()
 var _base: Array[Line2D] = []
 var _pool: Array[Line2D] = []
 var _pool_used: int = 0
@@ -46,7 +54,7 @@ func refresh() -> void:
 		var rope: Rope = world.ropes[k]
 		var z: int = int(rope.base_height) * 2
 		_set_line(_base[k * 2], _curves[k], rope.thickness + OUTLINE_EXTRA, _outline(rope), z, true)
-		_set_line(_base[k * 2 + 1], _curves[k], rope.thickness, _fill(rope), z + 1, true)
+		_set_line(_base[k * 2 + 1], _curves[k], rope.thickness, _fill(rope), z + 1, true, true)
 		if rope.elastic:
 			_draw_stripes(rope, z + 1)
 
@@ -131,9 +139,13 @@ func _patch_range(rope: Rope, from: int, to: int, z: int) -> void:
 	var curve: PackedVector2Array = _curves[world.ropes.find(rope)]
 	var outline_pts: PackedVector2Array = _slice(curve, maxi(from, 0), mini(to, last))
 	var fill_pts: PackedVector2Array = _slice(curve, maxi(from - 1, 0), mini(to + 1, last))
-	_set_line(_take(), outline_pts, rope.thickness + OUTLINE_EXTRA + 2.0 * GAP, Look.board, z - 1, false)
+	# Shorter than the patch, with round ends, so it fades into the crossing instead of ending square.
+	var shadow: PackedVector2Array = outline_pts.slice(3, -3)
+	for k in shadow.size():
+		shadow[k] += CROSS_SHADOW_SHIFT
+	_set_line(_take(), shadow, rope.thickness + OUTLINE_EXTRA + GAP, CROSS_SHADOW, z - 1, true)
 	_set_line(_take(), outline_pts, rope.thickness + OUTLINE_EXTRA, _outline(rope), z, false)
-	_set_line(_take(), fill_pts, rope.thickness, _fill(rope), z + 1, true)
+	_set_line(_take(), fill_pts, rope.thickness, _fill(rope), z + 1, true, true)
 
 
 ## Elastic rope: light stripes across it at every STRIPE_EVERY-th point. They are tied to
@@ -152,14 +164,14 @@ func _draw_lifted(rope: Rope, from: int, to: int, under: bool) -> void:
 	var pts: PackedVector2Array = _slice(curve, from, to)
 	if under:
 		_set_line(_take(), pts, rope.thickness + OUTLINE_EXTRA, _outline(rope), Z_COVERED_PIN - 3, true)
-		_set_line(_take(), pts, rope.thickness, _fill(rope), Z_COVERED_PIN - 2, true)
+		_set_line(_take(), pts, rope.thickness, _fill(rope), Z_COVERED_PIN - 2, true, true)
 		return
 	var shadow: PackedVector2Array = pts.duplicate()
 	for k in shadow.size():
 		shadow[k] += SHADOW_OFFSET
 	_set_line(_take(), shadow, rope.thickness, SHADOW_COLOR, Z_LIFTED, true)
 	_set_line(_take(), pts, rope.thickness + OUTLINE_EXTRA, _outline(rope), Z_LIFTED + 1, true)
-	_set_line(_take(), pts, rope.thickness, _fill(rope).lightened(0.15), Z_LIFTED + 2, true)
+	_set_line(_take(), pts, rope.thickness, _fill(rope).lightened(0.15), Z_LIFTED + 2, true, true)
 
 
 func _outline(rope: Rope) -> Color:
@@ -229,7 +241,27 @@ func _new_line() -> Line2D:
 	return line
 
 
-func _set_line(line: Line2D, pts: PackedVector2Array, width: float, color: Color, z: int, round_caps: bool) -> void:
+## White, shaded across its height: a Line2D stretched with it looks like a tube.
+static func _make_tube() -> ImageTexture:
+	var img: Image = Image.create(4, 32, false, Image.FORMAT_RGBA8)
+	for y in img.get_height():
+		var t: float = (float(y) + 0.5) / float(img.get_height())
+		var v: float = TUBE_SHADE[0].y
+		for i in range(1, TUBE_SHADE.size()):
+			var a: Vector2 = TUBE_SHADE[i - 1]
+			var b: Vector2 = TUBE_SHADE[i]
+			if t >= a.x and t <= b.x:
+				v = lerpf(a.y, b.y, (t - a.x) / (b.x - a.x))
+		for x in img.get_width():
+			img.set_pixel(x, y, Color(v, v, v))
+	return ImageTexture.create_from_image(img)
+
+
+func _set_line(line: Line2D, pts: PackedVector2Array, width: float, color: Color, z: int, round_caps: bool, tube: bool = false) -> void:
+	line.texture = _tube if tube else null
+	line.texture_mode = Line2D.LINE_TEXTURE_STRETCH if tube else Line2D.LINE_TEXTURE_NONE
+	if tube:
+		color = color.lightened(TUBE_LIGHTEN)
 	line.points = pts
 	line.width = width
 	line.default_color = color
