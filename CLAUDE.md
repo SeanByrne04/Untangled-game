@@ -29,3 +29,7 @@ Design: `docs/design.md` - read it before changing gameplay.
 - At a **GATE**: stop. Tell Sean exactly what to playtest and what changed, then wait for his go-ahead before starting the next phase.
 - Also stop and ask (multiple-choice questions preferred) if a task is blocked, the spec is unclear, or a change would contradict `docs/design.md` or the `player-promises` skill. Never edit design.md or the skills without asking.
 - Don't start tasks marked **[BLOCKED: Sean]**; skip them and continue.
+
+## Reply style
+- Use normal caveman mode for all replies to me.
+- Never use caveman style in files you write: code, comments, scripts, narration, video titles/descriptions and docs stay in normal English.
