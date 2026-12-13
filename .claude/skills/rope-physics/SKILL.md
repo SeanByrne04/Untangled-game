@@ -30,6 +30,8 @@ Custom simulation in GDScript, **not** Godot's built-in physics bodies (joint ch
 - **Crossings are persistent.** Once created, a crossing keeps its over/under order while it slides along the two ropes. Grabbing, tapping or dragging must never flip an existing crossing or raise a whole rope's draw order.
 - **Only the held pin is lifted.** The pin (and at most the 1-2 segments touching it, so it can pass over ropes) ignores collision while held. When the dragged end crosses another rope, a *new* crossing is created with the dragged rope on top.
 - **Crossings disappear only by sliding off a rope end** (the crossing point passes the last segment of either rope). Never delete or flip a crossing for any other reason.
+- **Over only.** The held end never passes under a rope. A crossing never slides off the held end while the held rope is the lower one.
+- **Twists.** Repeated crossings of the same two ropes with alternating tops are a wrap. They persist, stack and must each be unwound.
 - **Taps do nothing:** a pin only counts as grabbed/moved after the finger travels past a drag threshold (~10 px). A tap with no drag must not change heights, crossings or draw order, and does not count as a move.
 - Rendering: draw ropes sorted by layer, and at each crossing make sure the top rope is drawn over the bottom one (draw per-segment if needed).
 

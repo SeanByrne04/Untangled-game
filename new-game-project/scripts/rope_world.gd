@@ -3,8 +3,8 @@ extends Node2D
 ## Rope simulation (drawing is done by RopeRenderer). Position-based ropes with fixed length, bending
 ## resistance, rope-rope collision and persistent crossings with over/under.
 ## Crossings never flip. Only the held pin travels over ropes; a crossing it makes
-## has the dragged rope on top. A crossing is removed only when it slides off a rope end,
-## or when the held end is threaded back under the rope it was trapped under (UnderPass).
+## has the dragged rope on top (over only: nothing is ever threaded underneath). A crossing
+## is removed only when the top rope slides off it at a rope end, or is pulled back over.
 ## See .claude/skills/rope-physics/SKILL.md.
 ##
 ## All rope points live in flat arrays here (_pos, _prev, ...); each Rope knows where its
@@ -78,9 +78,9 @@ const CONTACT_SLACK: float = MAX_PIN_STEP * SUBSTEPS
 const FRAME_SLACK: float = MAX_PIN_STEP * SUBSTEPS
 ## Segments per broad-phase box.
 const CHUNK: int = 4
-## A rope crossing another twice whose direction at the two crossings differs this much
-## (dot product at or below) has turned back: a hook around the other rope.
-const HOOK_TURN_DOT: float = -0.3
+## A wrap's two crossings are kept at least this many rope thicknesses apart, so it stays
+## visibly open instead of collapsing.
+const WRAP_GAP: float = 3.5
 
 var ropes: Array[Rope] = []
 var pins: Array[Pin] = []
@@ -404,7 +404,7 @@ func step(delta: float) -> void:
 			_substep(damping)
 			var retry: bool = false
 			for k in movers.size():
-				if _stretch(movers[k].rope) <= max_stretch(movers[k].rope):
+				if _stretch(movers[k].rope) <= max_stretch(movers[k].rope) and not _end_escaping(movers[k]):
 					continue
 				if attempt[k] == 2:
 					blocked[k] = 1
@@ -456,6 +456,7 @@ func _substep(damping: float) -> void:
 			_solve_bending(BEND_STIFFNESS)
 			_solve_pin_collisions()
 		_enforce_crossings()
+		_spread_wraps()
 	for _k in CURVATURE_PASSES:
 		_solve_bending(1.0)
 		_solve_distance(_k % 2 == 1)
@@ -851,19 +852,10 @@ func pin_cover(pin: Pin, out_seg: PackedInt32Array) -> Rope:
 	var rope: Rope = pin.rope
 	var from_start: bool = rope.end_index_of(pin) == 0
 	var end_seg: int = 0 if from_start else rope.segment_count() - 1
-	for u in under_passes:
-		if not u.on_top and u.rope == rope and end_seg >= u.seg_from and end_seg <= u.seg_to:
-			if _pin_touches(pin, u.over, out_seg):
-				return u.over
 	for c in crossings:
 		if c.bottom() == rope and absi(c.bottom_segment() - end_seg) <= c.overlap_segs + 2:
 			if _pin_touches(pin, c.top, out_seg):
 				return c.top
-	# Held and pushing into the rope it is trapped under: it will thread under it.
-	if pin == held_pin:
-		var trap: Crossing = _nearest_crossing_to_end(rope, end_seg)
-		if trap != null and trap.top != rope and _pin_touches(pin, trap.top, out_seg):
-			return trap.top
 	return null
 
 
@@ -1264,7 +1256,7 @@ func _build_masks() -> void:
 		_zhi[2 * k] = mini(c.seg_a + c.overlap_segs, c.rope_a.segment_count() - 1)
 		_zlo[2 * k + 1] = maxi(c.seg_b - c.overlap_segs, 0)
 		_zhi[2 * k + 1] = mini(c.seg_b + c.overlap_segs, c.rope_b.segment_count() - 1)
-	_trim_hook_zones(count)
+	_trim_wrap_zones(count)
 	for k in count:
 		var c: Crossing = crossings[k]
 		var bit: int = 1 << k
@@ -1281,18 +1273,16 @@ func _build_masks() -> void:
 			_under_over_mask[u.over.first + j] |= bit
 
 
-## A hook: one rope crosses another twice, close together, turning back in between (a U
-## around the other rope). Its zones stop one segment short of each other on the inside, so
-## the bend collides with the other rope and is pushed out past it - the U stays visible
-## beyond the other rope instead of folding up underneath (or on top of) it.
-func _trim_hook_zones(count: int) -> void:
+## A wrap: two ropes crossing twice, close together, with opposite tops. The crossings' zones
+## stop short of each other midway, so the ropes collide there and the loop between stays open.
+func _trim_wrap_zones(count: int) -> void:
 	for k1 in count:
 		var c1: Crossing = crossings[k1]
 		for k2 in range(k1 + 1, count):
 			var c2: Crossing = crossings[k2]
 			var same: bool = c1.rope_a == c2.rope_a and c1.rope_b == c2.rope_b
 			var swapped: bool = c1.rope_a == c2.rope_b and c1.rope_b == c2.rope_a
-			if not same and not swapped:
+			if (not same and not swapped) or c1.top == c2.top:
 				continue
 			for side in 2:
 				var rope: Rope = c1.rope_a if side == 0 else c1.rope_b
@@ -1302,16 +1292,17 @@ func _trim_hook_zones(count: int) -> void:
 				var s2: int = c2.segment_of(rope)
 				if absi(s2 - s1) > c1.overlap_segs + c2.overlap_segs + 2 or s1 == s2:
 					continue
-				var d1: Vector2 = _pt(rope, s1 + 1) - _pt(rope, s1)
-				var d2: Vector2 = _pt(rope, s2 + 1) - _pt(rope, s2)
-				if d1.normalized().dot(d2.normalized()) > HOOK_TURN_DOT:
-					continue
+				var lo: int = mini(s1, s2)
+				var hi: int = maxi(s1, s2)
+				var mid: int = (lo + hi) / 2
+				var cut_lo: int = maxi(lo + 1, mid - 1)
+				var cut_hi: int = mini(hi - 1, mid + 1)
 				if s1 < s2:
-					_zhi[i1] = mini(_zhi[i1], s1 + 1)
-					_zlo[i2] = maxi(_zlo[i2], s2 - 1)
+					_zhi[i1] = mini(_zhi[i1], cut_lo)
+					_zlo[i2] = maxi(_zlo[i2], cut_hi)
 				else:
-					_zlo[i1] = maxi(_zlo[i1], s1 - 1)
-					_zhi[i2] = mini(_zhi[i2], s2 + 1)
+					_zlo[i1] = maxi(_zlo[i1], cut_hi)
+					_zhi[i2] = mini(_zhi[i2], cut_lo)
 
 
 func _update_overlap_radii() -> void:
@@ -1485,6 +1476,8 @@ func _update_pair_crossings(a: Rope, b: Rope) -> void:
 		if best < 0:
 			_slide_toward_closest(c, track)
 			best = _nearest_hit(c, a, track)
+		if best >= 0 and _under_held_tip(c, _hit_i[best] if c.rope_a == a else _hit_j[best], _hit_j[best] if c.rope_a == a else _hit_i[best]):
+			best = -1
 		if best >= 0:
 			_hit_claimed[best] = 1
 			if c.rope_a == a:
@@ -1496,15 +1489,11 @@ func _update_pair_crossings(a: Rope, b: Rope) -> void:
 			c.point = _hit_p[best]
 		elif _slid_off_end(c):
 			c.dead = true
-		elif _hook_slid_off_end(c):
-			c.dead = true
+		elif held_pin != null and c.top == held_pin.rope and held_pin.rope.is_segment_lifted(c.segment_of(held_pin.rope)):
+			# Lost at the held pin's lifted tip with the held rope on top: the end has slid
+			# off over the other rope, and its slack follows over the top.
+			_start_under_pass(c, true)
 		# Otherwise keep it: _enforce_crossings pulls the ropes back together.
-		# The crossing has reached the held pin's lifted tip: the end slides off it - under
-		# the other rope if that is on top, over it if the held rope is - and its slack follows.
-		if not c.dead and held_pin != null \
-				and (c.rope_a == held_pin.rope or c.rope_b == held_pin.rope) \
-				and held_pin.rope.is_segment_lifted(c.segment_of(held_pin.rope)):
-			_start_under_pass(c, c.top == held_pin.rope)
 	_remove_dead_crossings()
 
 	# 3. Intersections nobody tracks are new crossings, unless they are just the
@@ -1514,13 +1503,7 @@ func _update_pair_crossings(a: Rope, b: Rope) -> void:
 			continue
 		var i: int = _hit_i[h]
 		var j: int = _hit_j[h]
-		if _near_crossing(a, i, b, j, overlap) or _under_pass_covers(a, i, b, j) != null:
-			continue
-		var trapped: Crossing = _trapping_crossing(a, i, b, j)
-		if trapped != null:
-			# Pulled back under the rope it was trapped under: that crossing slides off, and
-			# the slack behind the end slides out under the other rope.
-			_start_under_pass(trapped)
+		if (_near_crossing(a, i, b, j, overlap) and not _held_tip_hit(a, i, b, j)) or _under_pass_covers(a, i, b, j) != null:
 			continue
 		var lying: Crossing = _lying_on_crossing(a, i, b, j)
 		if lying != null:
@@ -1596,29 +1579,8 @@ func _slid_off_end(c: Crossing) -> bool:
 	_closest_segment_params(
 		_pt(c.rope_a, c.seg_a), _pt(c.rope_a, c.seg_a + 1),
 		_pt(c.rope_b, c.seg_b), _pt(c.rope_b, c.seg_b + 1))
-	return _param_at_rope_end(c.rope_a, c.seg_a, _cs) or _param_at_rope_end(c.rope_b, c.seg_b, _ct)
-
-
-## A rope end hooked around another rope (over it, then straight back under it, or the
-## reverse) has two crossings next to each other at that end. Once they have bunched up at
-## the very end the hook has slipped off: both go, the same as one crossing sliding off.
-func _hook_slid_off_end(c: Crossing) -> bool:
-	for d in crossings:
-		if d == c or d.dead or d.top == c.top:
-			continue
-		if not ((d.rope_a == c.rope_a and d.rope_b == c.rope_b) or (d.rope_a == c.rope_b and d.rope_b == c.rope_a)):
-			continue
-		var reach: int = maxi(c.overlap_segs, d.overlap_segs)
-		if absi(d.segment_of(c.rope_a) - c.seg_a) > reach or absi(d.segment_of(c.rope_b) - c.seg_b) > reach:
-			continue
-		for rope in [c.rope_a, c.rope_b]:
-			var last: int = rope.segment_count() - 1
-			var sc: int = c.segment_of(rope)
-			var sd: int = d.segment_of(rope)
-			if (sc <= reach and sd <= reach) or (sc >= last - reach and sd >= last - reach):
-				d.dead = true
-				return true
-	return false
+	return (c.top == c.rope_a and _param_at_rope_end(c.rope_a, c.seg_a, _cs)) \
+		or (c.top == c.rope_b and _param_at_rope_end(c.rope_b, c.seg_b, _ct))
 
 
 func _param_at_rope_end(rope: Rope, seg: int, param: float) -> bool:
@@ -1713,29 +1675,7 @@ func _under_pass_touching(u: UnderPass) -> bool:
 	return false
 
 
-## Threading check for a new intersection between ropes a (segment i) and b (segment j).
-## If it is the held pin's lifted end crossing rope X, and X lies on top of the held rope
-## at the held rope's crossing nearest that end, returns that crossing; else null.
-func _trapping_crossing(a: Rope, i: int, b: Rope, j: int) -> Crossing:
-	if held_pin == null:
-		return null
-	var held: Rope = held_pin.rope
-	if held != a and held != b:
-		return null
-	var seg_h: int = i if held == a else j
-	if not held.is_segment_lifted(seg_h):
-		return null
-	var other: Rope = b if held == a else a
-	var end_seg: int = 0 if held.end_index_of(held_pin) == 0 else held.segment_count() - 1
-	var nearest: Crossing = _nearest_crossing_to_end(held, end_seg)
-	if nearest == null:
-		return null
-	if nearest.other_rope(held) != other or nearest.top != other:
-		return null
-	return nearest
-
-
-## Mirror of _trapping_crossing: the held end's lifted segment is crossing rope X, and the
+## The held end's lifted segment is crossing rope X, and the
 ## held rope lies on top of X at its crossing nearest that end. Returns that crossing.
 func _lying_on_crossing(a: Rope, i: int, b: Rope, j: int) -> Crossing:
 	if held_pin == null:
@@ -1771,7 +1711,7 @@ func _enforce_crossings() -> void:
 		_closest_segment_params(a0, a1, b0, b1)
 		var s: float = _cs
 		var t: float = _ct
-		if _param_at_rope_end(a, c.seg_a, s) or _param_at_rope_end(b, c.seg_b, t):
+		if (c.top == a and _param_at_rope_end(a, c.seg_a, s)) or (c.top == b and _param_at_rope_end(b, c.seg_b, t)):
 			continue
 		var gap: Vector2 = b0.lerp(b1, t) - a0.lerp(a1, s)
 		var d: float = gap.length()
@@ -1864,3 +1804,81 @@ func _apply_crossing_friction() -> void:
 			if _w[p] > 0.0:
 				_pos[p] += push
 				_prev[p] += push
+
+
+## True when `pin`'s end is held under a rope (a crossing at its end segment with its rope
+## underneath) and has come away from that rope: the move would draw it out from under.
+func _end_escaping(pin: Pin) -> bool:
+	var rope: Rope = pin.rope
+	var end_seg: int = 0 if rope.end_index_of(pin) == 0 else rope.segment_count() - 1
+	for c in crossings:
+		if c.top == rope or (c.rope_a != rope and c.rope_b != rope) or c.segment_of(rope) != end_seg:
+			continue
+		var top: Rope = c.top
+		var ts: int = c.top_segment()
+		var near: Vector2 = Geometry2D.get_closest_point_to_segment(pin.position, _pt(top, ts), _pt(top, ts + 1))
+		if near.distance_to(pin.position) > top.thickness * 0.5:
+			return true
+	return false
+
+
+## A wrap: two crossings of the same two ropes with opposite tops, close along both ropes.
+## Keeps their crossing points at least WRAP_GAP rope-thicknesses apart (shifting both ropes
+## at each crossing together, so each still crosses), so the eye between them stays open.
+func _spread_wraps() -> void:
+	for k1 in crossings.size():
+		var c1: Crossing = crossings[k1]
+		for k2 in range(k1 + 1, crossings.size()):
+			var c2: Crossing = crossings[k2]
+			if c1.top == c2.top:
+				continue
+			if not ((c2.rope_a == c1.rope_a and c2.rope_b == c1.rope_b) or (c2.rope_a == c1.rope_b and c2.rope_b == c1.rope_a)):
+				continue
+			var a: Rope = c1.rope_a
+			var b: Rope = c1.rope_b
+			var min_d: float = (a.thickness + b.thickness) * 0.5 * WRAP_GAP
+			var win: int = ceili(min_d / minf(a.segment_length, b.segment_length)) + 3
+			if absi(c1.segment_of(a) - c2.segment_of(a)) > win or absi(c1.segment_of(b) - c2.segment_of(b)) > win:
+				continue
+			var p1: Vector2 = _crossing_point(c1)
+			var p2: Vector2 = _crossing_point(c2)
+			var d: float = p1.distance_to(p2)
+			if d >= min_d or d < 0.0001:
+				continue
+			var push: Vector2 = (p1 - p2) / d * ((min_d - d) * 0.25)
+			_shift_crossing(c1, push)
+			_shift_crossing(c2, -push)
+
+
+func _crossing_point(c: Crossing) -> Vector2:
+	var a0: Vector2 = _pt(c.rope_a, c.seg_a)
+	var a1: Vector2 = _pt(c.rope_a, c.seg_a + 1)
+	var b0: Vector2 = _pt(c.rope_b, c.seg_b)
+	var b1: Vector2 = _pt(c.rope_b, c.seg_b + 1)
+	_closest_segment_params(a0, a1, b0, b1)
+	return (a0.lerp(a1, _cs) + b0.lerp(b1, _ct)) * 0.5
+
+
+func _shift_crossing(c: Crossing, push: Vector2) -> void:
+	for p: int in [c.rope_a.first + c.seg_a, c.rope_a.first + c.seg_a + 1, c.rope_b.first + c.seg_b, c.rope_b.first + c.seg_b + 1]:
+		_pos[p] += push * _w[p]
+
+
+## True if crossing c, moved to segments (seg_a, seg_b), would sit on the held pin's lifted
+## end with the held rope underneath. That end only ever passes over: it never takes a
+## crossing it lies under along with it.
+func _under_held_tip(c: Crossing, seg_a: int, seg_b: int) -> bool:
+	if held_pin == null or c.top == held_pin.rope:
+		return false
+	if c.rope_a == held_pin.rope:
+		return held_pin.rope.is_segment_lifted(seg_a)
+	if c.rope_b == held_pin.rope:
+		return held_pin.rope.is_segment_lifted(seg_b)
+	return false
+
+
+## True if segment i of a / j of b is the held pin's lifted end (it makes its own crossings).
+func _held_tip_hit(a: Rope, i: int, b: Rope, j: int) -> bool:
+	if held_pin == null:
+		return false
+	return (a == held_pin.rope and a.is_segment_lifted(i)) or (b == held_pin.rope and b.is_segment_lifted(j))

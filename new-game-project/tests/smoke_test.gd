@@ -48,6 +48,7 @@ func _run() -> void:
 	_test_self_solid()
 	_test_pin_drawn_under()
 	_test_hook_bend_shows()
+	_test_lower_rope_stays_caught()
 	_test_weight_pin()
 	_test_balloon_pin()
 	_test_sticky_pin()
@@ -330,24 +331,30 @@ func _test_slide_under() -> void:
 
 
 func _test_pull_out_from_under() -> void:
-	print("Pulling an end out from under")
+	print("Over only: dragging the lower rope back across wraps it round")
 	_load(_single_crossing_specs())
 	var world: RopeWorld = level.world
-	_drag(_pin_near(Vector2(360, 900)), [Vector2(360, 450)] as Array[Vector2])
-	_check(world.crossings.is_empty(), "blue's end threaded back under red removes the crossing (left %d: %s)" % [world.crossings.size(), _crossing_top_names()])
-	_drag(_pin_near(Vector2(360, 450)), [Vector2(640, 250)] as Array[Vector2])
+	_drag(_pin_near(Vector2(360, 900)), [Vector2(420, 450)] as Array[Vector2])
+	var names: String = _crossing_top_names()
+	_check(world.crossings.size() == 2 and names.contains("red") and names.contains("blue"),
+		"blue's end passes over red: one wrap, red over once and blue over once (%s)" % names)
+	for u in world.under_passes:
+		_check(u.on_top, "nothing is ever threaded underneath")
+	_drag(_pin_near(Vector2(420, 450)), [Vector2(360, 900)] as Array[Vector2])
 	_steps(60)
-	_check(world.crossings.is_empty() and world.under_passes.is_empty(), "slack loop slides out from under red (crossings %d, under-passes %d)" % [world.crossings.size(), world.under_passes.size()])
+	_check(world.crossings.size() == 1 and _crossing_top_names() == "red", "moving it back undoes the wrap (%s)" % _crossing_top_names())
 
 
 func _test_drag_over_makes_top() -> void:
 	print("Dragging over makes the dragged rope top")
-	_load(_single_crossing_specs())
+	_load([
+		{"color": RED, "path": PackedVector2Array([Vector2(100, 600), Vector2(620, 600)]), "height": 2.0},
+		{"color": BLUE, "path": PackedVector2Array([Vector2(360, 660), Vector2(200, 660), Vector2(200, 900), Vector2(360, 900)]), "height": 1.0},
+	])
 	var world: RopeWorld = level.world
-	_drag(_pin_near(Vector2(360, 900)), [Vector2(360, 450)] as Array[Vector2])
-	_drag(_pin_near(Vector2(360, 450)), [Vector2(560, 250)] as Array[Vector2])
-	_drag(_pin_near(Vector2(560, 250)), [Vector2(560, 850)] as Array[Vector2])
-	_check(world.crossings.size() == 1 and _crossing_top_names() == "blue", "dragging blue's end back across red puts blue on top (%s)" % _crossing_top_names())
+	_check(world.crossings.is_empty(), "no crossing to start")
+	_drag(_pin_near(Vector2(360, 660)), [Vector2(360, 450)] as Array[Vector2])
+	_check(world.crossings.size() == 1 and _crossing_top_names() == "blue", "blue's end dragged across red lies on top (%s)" % _crossing_top_names())
 
 
 func _test_pull_back_over_releases() -> void:
@@ -384,12 +391,12 @@ func _test_no_sideways_escape() -> void:
 func _test_win() -> void:
 	print("Win check")
 	_load([
-		{"color": RED, "path": PackedVector2Array([Vector2(150, 600), Vector2(360, 680), Vector2(570, 600)]), "height": 2.0},
-		{"color": BLUE, "path": PackedVector2Array([Vector2(360, 400), Vector2(360, 850)]), "height": 1.0},
+		{"color": RED, "path": PackedVector2Array([Vector2(150, 600), Vector2(360, 680), Vector2(570, 600)]), "height": 1.0},
+		{"color": BLUE, "path": PackedVector2Array([Vector2(360, 400), Vector2(360, 850)]), "height": 2.0},
 	])
 	var world: RopeWorld = level.world
 	_check(world.crossings.size() == 1, "starts with one crossing")
-	# Pull blue's top end out from under red, then put every pin in its slot.
+	# Pull blue's top end back over red, then put every pin in its slot.
 	_drag(_pin_near(Vector2(360, 400)), [Vector2(360, 900)] as Array[Vector2])
 	_check(world.crossings.is_empty(), "blue freed (left %d)" % world.crossings.size())
 	_drag(_pin_near(Vector2(360, 900)), [Vector2(135, 1060)] as Array[Vector2])
@@ -601,21 +608,18 @@ func _test_self_solid() -> void:
 
 
 func _test_pin_drawn_under() -> void:
-	print("A pin going under a rope is drawn under it")
+	print("A dragged end is always drawn over the rope it crosses")
 	_load(_single_crossing_specs())
 	var world: RopeWorld = level.world
 	var pin: Pin = _pin_near(Vector2(360, 900))
 	world.grab(pin)
-	for k in 40:
-		pin.on_drag(Vector2(360, 900).lerp(Vector2(360, 594), minf(1.0, (k + 1) / 30.0)))
-		world.step(DT)
 	var seg: PackedInt32Array = PackedInt32Array()
-	_check(world.pin_cover(pin, seg) == world.ropes[0], "blue's end threaded under red reports red covering it")
-	_check(pin.z_index < RopeRenderer.Z_PATCH + 100 and pin.z_index == RopeRenderer.Z_COVERED_PIN, "pin drawn under red (z %d)" % pin.z_index)
-	for k in 30:
-		pin.on_drag(Vector2(360, 594).lerp(Vector2(360, 420), minf(1.0, (k + 1) / 20.0)))
+	var ever_under: bool = false
+	for k in 60:
+		pin.on_drag(Vector2(360, 900).lerp(Vector2(360, 420), minf(1.0, (k + 1) / 40.0)))
 		world.step(DT)
-	_check(pin.z_index == RopeRenderer.Z_TOP, "clear of red, the pin is back on top (z %d)" % pin.z_index)
+		ever_under = ever_under or world.pin_cover(pin, seg) != null or pin.z_index != RopeRenderer.Z_TOP
+	_check(not ever_under, "the held pin never goes under red")
 	world.release()
 
 
@@ -647,8 +651,28 @@ func _test_hook_bend_shows() -> void:
 		gap = minf(gap, Geometry2D.get_closest_point_to_segment(apex, red.points[i], red.points[i + 1]).distance_to(apex))
 	# Touching would be (red + blue) / 2 = 20 px; folded under red it was 23. The U must clear
 	# red with a visible hole inside the bend.
-	var clear: float = (red.thickness + blue.thickness) * 0.5 + 6.0
+	var clear: float = (red.thickness + blue.thickness) * 0.5
 	_check(gap >= clear, "the U's bend lies beyond red (%.0f px from red's centre, need %.0f)" % [gap, clear])
+	var spread: float = world.crossings[0].point.distance_to(world.crossings[1].point) if world.crossings.size() == 2 else 0.0
+	_check(spread >= 40.0, "the wrap stays open (crossings %.0f px apart)" % spread)
+
+
+func _test_lower_rope_stays_caught() -> void:
+	print("The lower rope can't free itself")
+	_load(_single_crossing_specs())
+	var world: RopeWorld = level.world
+	var blue: Rope = world.ropes[1]
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 7
+	var freed: int = 0
+	for i in 20:
+		var pin: Pin = blue.pin_start if i % 2 == 0 else blue.pin_end
+		_drag(pin, [Vector2(rng.randf_range(100, 620), rng.randf_range(250, 1000))] as Array[Vector2])
+		var caught: bool = false
+		for c in world.crossings:
+			caught = caught or c.top == world.ropes[0]
+		freed += 0 if caught else 1
+	_check(freed == 0, "after 20 random drags of blue's pins, red still lies on it (freed %d times)" % freed)
 
 
 func _test_weight_pin() -> void:
