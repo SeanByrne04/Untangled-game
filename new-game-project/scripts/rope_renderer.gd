@@ -140,10 +140,12 @@ func _patch_range(rope: Rope, from: int, to: int, z: int) -> void:
 	var outline_pts: PackedVector2Array = _slice(curve, maxi(from, 0), mini(to, last))
 	var fill_pts: PackedVector2Array = _slice(curve, maxi(from - 1, 0), mini(to + 1, last))
 	# Shorter than the patch, with round ends, so it fades into the crossing instead of ending square.
-	var shadow: PackedVector2Array = outline_pts.slice(3, -3)
-	for k in shadow.size():
-		shadow[k] += CROSS_SHADOW_SHIFT
-	_set_line(_take(), shadow, rope.thickness + OUTLINE_EXTRA + GAP, CROSS_SHADOW, z - 1, true)
+	# A very short patch (at a rope end) has no room for one.
+	if outline_pts.size() > 7:
+		var shadow: PackedVector2Array = outline_pts.slice(3, -3)
+		for k in shadow.size():
+			shadow[k] += CROSS_SHADOW_SHIFT
+		_set_line(_take(), shadow, rope.thickness + OUTLINE_EXTRA + GAP, CROSS_SHADOW, z - 1, true)
 	_set_line(_take(), outline_pts, rope.thickness + OUTLINE_EXTRA, _outline(rope), z, false)
 	_set_line(_take(), fill_pts, rope.thickness, _fill(rope), z + 1, true, true)
 

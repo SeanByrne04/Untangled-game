@@ -27,14 +27,13 @@
     {"over": 2, "under": 0, "at": [533, 727]}
   ],
   "solution": [
-    {"rope": 2, "end": "start", "path": [[642, 766]]},
-    {"rope": 0, "end": "end", "path": [[520, 740]]},
-    {"rope": 0, "end": "start", "path": [[487, 493]]},
-    {"rope": 1, "end": "start", "path": [[135, 160]]},
-    {"rope": 1, "end": "end", "path": [[135, 1060]]},
-    {"rope": 0, "end": "start", "path": [[285, 160]]},
-    {"rope": 0, "end": "end", "path": [[435, 1060]]},
-    {"rope": 2, "end": "end", "path": [[435, 160]]},
-    {"rope": 2, "end": "start", "path": [[585, 1060]]}
+    {"rope": 0, "end": "start", "path": [[585, 160]]},
+    {"rope": 2, "end": "start", "path": [[585, 1060]]},
+    {"rope": 1, "end": "start", "path": [[600, 830]]},
+    {"rope": 0, "end": "end", "path": [[285, 160]]},
+    {"rope": 1, "end": "start", "path": [[135, 1060]]},
+    {"rope": 1, "end": "end", "path": [[285, 1060]]},
+    {"rope": 2, "end": "end", "path": [[600, 450]]},
+    {"rope": 2, "end": "end", "path": [[435, 160]]}
   ]
 }
