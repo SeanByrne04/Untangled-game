@@ -60,6 +60,9 @@ var paused: bool = false
 var board_offset: float = 0.0
 ## Next after the last level goes back to level 1 (true) or asks for the home screen.
 var loop_levels: bool = true
+## This attempt's drags (pins grabbed) and resets, for the debug playtest log.
+var moves: int = 0
+var resets: int = 0
 
 var _slot_layer: Node2D
 var _specs: Array[Dictionary] = []
@@ -214,6 +217,8 @@ func load_level(index: int) -> bool:
 		return false
 	level_index = index
 	_stress = false
+	moves = 0
+	resets = 0
 	apply_level_data(loaded)
 	return true
 
@@ -279,6 +284,21 @@ func toggle_stress_layout() -> void:
 ## (Re)builds the current layout (Reset).
 func build_level() -> void:
 	build_from_specs(_specs, _crossing_tops)
+
+
+## Reset button / pause Restart: logs the abandoned attempt (debug builds) and restarts.
+func reset_level() -> void:
+	if data != null and not won and timer_started:
+		PlaytestLog.write(level_index + 1, "reset", elapsed, moves, resets)
+	var keep: int = resets + (0 if won else 1)
+	build_level()
+	resets = keep
+
+
+## Leaving the level unfinished (home screen): logs it in debug builds.
+func log_leave() -> void:
+	if data != null and not won and timer_started:
+		PlaytestLog.write(level_index + 1, "left", elapsed, moves, resets)
 
 
 ## Lays out ropes from specs: {color, path, length?, pins?, elastic?, exact?, height?, height_from?, height_after?}.
@@ -349,6 +369,7 @@ func _physics_process(delta: float) -> void:
 		if Look.win_effect != "win_none":
 			WinEffect.spawn(_hud, Look.win_effect, VIEW_SIZE.x, VIEW_SIZE.y + board_offset * 2.0)
 		if data != null:
+			PlaytestLog.write(level_index + 1, "won", elapsed, moves, resets)
 			level_won.emit(level_index, elapsed, stars_for(elapsed, star_times))
 	tick_timer(delta)
 
@@ -447,6 +468,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				return
 			world.grab(_pending_pin)
 			_pending_pin = null
+			moves += 1
 			Sfx.play("grab")
 		if world.held_pin != null:
 			world.held_pin.on_drag(_board_pos(drag.position))
@@ -534,7 +556,7 @@ func _build_hud() -> void:
 	layer.add_child(_timer_label)
 
 	var reset: Button = UiStyle.button("Reset", Vector2(VIEW_SIZE.x - 270, 14), Vector2(140, 62), UiStyle.NEUTRAL, UiStyle.TEXT, 28)
-	reset.pressed.connect(build_level)
+	reset.pressed.connect(reset_level)
 	layer.add_child(reset)
 	var pause: Button = UiStyle.button("II", Vector2(VIEW_SIZE.x - 114, 14), Vector2(90, 62), UiStyle.NEUTRAL, UiStyle.TEXT, 30)
 	pause.pressed.connect(set_paused.bind(true))
@@ -558,7 +580,7 @@ func _build_hud() -> void:
 	_pause = PausePanel.new()
 	layer.add_child(_pause)
 	_pause.resume_pressed.connect(set_paused.bind(false))
-	_pause.restart_pressed.connect(build_level)
+	_pause.restart_pressed.connect(reset_level)
 	_pause.home_pressed.connect(func() -> void: home_requested.emit())
 
 

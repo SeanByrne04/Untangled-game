@@ -54,6 +54,7 @@ func _initialize() -> void:
 	for arg in OS.get_cmdline_user_args():
 		var kv: PackedStringArray = arg.trim_prefix("--").split("=", true, 1)
 		_args[kv[0]] = kv[1] if kv.size() > 1 else "true"
+	PlaytestLog.path = ""
 	level = (load("res://scenes/level.tscn") as PackedScene).instantiate() as Level
 	root.add_child(level)
 

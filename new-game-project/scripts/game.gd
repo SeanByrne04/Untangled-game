@@ -69,6 +69,7 @@ func _apply_settings() -> void:
 
 
 func show_home() -> void:
+	level.log_leave()
 	level.set_paused(false)
 	level.set_active(false)
 	home.visible = true

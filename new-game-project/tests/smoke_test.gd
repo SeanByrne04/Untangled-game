@@ -29,6 +29,7 @@ func _process(_delta: float) -> bool:
 
 
 func _run() -> void:
+	PlaytestLog.path = ""  # never write to the real playtest log
 	_test_level_format()
 	_test_level_files()
 	_test_default_level()
@@ -51,6 +52,7 @@ func _run() -> void:
 	_test_balloon_pin()
 	_test_sticky_pin()
 	_test_elastic_rope()
+	_test_playtest_log()
 	_test_progress()
 	_test_game_shell()
 	_test_cosmetics()
@@ -803,6 +805,18 @@ func _test_elastic_rope() -> void:
 	_steps(60)
 	_check(world.stretch_of(world.ropes[0]) < 1.05, "a normal rope still doesn't stretch (%.2fx)" % world.stretch_of(world.ropes[0]))
 	world.release()
+
+
+func _test_playtest_log() -> void:
+	print("Playtest log")
+	PlaytestLog.path = "user://smoke_playtest.csv"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(PlaytestLog.path))
+	PlaytestLog.write(3, "reset", 12.5, 4, 0)
+	PlaytestLog.write(3, "won", 40.0, 9, 1)
+	var lines: PackedStringArray = FileAccess.get_file_as_string(PlaytestLog.path).strip_edges().split("\n")
+	_check(lines.size() == 3 and lines[0] == PlaytestLog.HEADER and lines[2].ends_with(",3,won,40.0,9,1"), "debug builds log each attempt as a CSV line")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(PlaytestLog.path))
+	PlaytestLog.path = ""
 
 
 func _test_progress() -> void:
