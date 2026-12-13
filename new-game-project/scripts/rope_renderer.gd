@@ -46,7 +46,7 @@ func refresh() -> void:
 		var rope: Rope = world.ropes[k]
 		var z: int = int(rope.base_height) * 2
 		_set_line(_base[k * 2], _curves[k], rope.thickness + OUTLINE_EXTRA, _outline(rope), z, true)
-		_set_line(_base[k * 2 + 1], _curves[k], rope.thickness, rope.color, z + 1, true)
+		_set_line(_base[k * 2 + 1], _curves[k], rope.thickness, _fill(rope), z + 1, true)
 		if rope.elastic:
 			_draw_stripes(rope, z + 1)
 
@@ -133,7 +133,7 @@ func _patch_range(rope: Rope, from: int, to: int, z: int) -> void:
 	var fill_pts: PackedVector2Array = _slice(curve, maxi(from - 1, 0), mini(to + 1, last))
 	_set_line(_take(), outline_pts, rope.thickness + OUTLINE_EXTRA + 2.0 * GAP, Look.board, z - 1, false)
 	_set_line(_take(), outline_pts, rope.thickness + OUTLINE_EXTRA, _outline(rope), z, false)
-	_set_line(_take(), fill_pts, rope.thickness, rope.color, z + 1, true)
+	_set_line(_take(), fill_pts, rope.thickness, _fill(rope), z + 1, true)
 
 
 ## Elastic rope: light stripes across it at every STRIPE_EVERY-th point. They are tied to
@@ -152,18 +152,27 @@ func _draw_lifted(rope: Rope, from: int, to: int, under: bool) -> void:
 	var pts: PackedVector2Array = _slice(curve, from, to)
 	if under:
 		_set_line(_take(), pts, rope.thickness + OUTLINE_EXTRA, _outline(rope), Z_COVERED_PIN - 3, true)
-		_set_line(_take(), pts, rope.thickness, rope.color, Z_COVERED_PIN - 2, true)
+		_set_line(_take(), pts, rope.thickness, _fill(rope), Z_COVERED_PIN - 2, true)
 		return
 	var shadow: PackedVector2Array = pts.duplicate()
 	for k in shadow.size():
 		shadow[k] += SHADOW_OFFSET
 	_set_line(_take(), shadow, rope.thickness, SHADOW_COLOR, Z_LIFTED, true)
 	_set_line(_take(), pts, rope.thickness + OUTLINE_EXTRA, _outline(rope), Z_LIFTED + 1, true)
-	_set_line(_take(), pts, rope.thickness, rope.color.lightened(0.15), Z_LIFTED + 2, true)
+	_set_line(_take(), pts, rope.thickness, _fill(rope).lightened(0.15), Z_LIFTED + 2, true)
 
 
 func _outline(rope: Rope) -> Color:
-	return Look.outline(rope.color)
+	return _fade(rope, Look.outline(rope.color))
+
+
+## Ghost ropes are pale, and see-through while falling.
+func _fill(rope: Rope) -> Color:
+	return _fade(rope, rope.color.lightened(0.45) if rope.ghost else rope.color)
+
+
+func _fade(rope: Rope, color: Color) -> Color:
+	return Color(color, 0.35) if rope.falling else color
 
 
 ## Catmull-Rom through all points (end tangents clamped), SUBDIVISIONS points per segment.

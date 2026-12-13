@@ -59,6 +59,11 @@ func on_blocked() -> void:
 	pass
 
 
+## Its ghost rope was knocked out of its slots and is about to fall.
+func on_dislodged() -> void:
+	pass
+
+
 ## Level snapped it into a slot it reached on its own.
 func on_snapped() -> void:
 	pass

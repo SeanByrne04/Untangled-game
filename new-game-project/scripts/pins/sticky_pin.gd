@@ -41,6 +41,10 @@ func on_snapped() -> void:
 	_detach()
 
 
+func on_dislodged() -> void:
+	_detach()
+
+
 func is_stuck() -> bool:
 	return stuck_rope != null
 
@@ -52,6 +56,8 @@ func is_self_moving() -> bool:
 
 
 func physics_step(_delta: float) -> void:
+	if is_stuck() and stuck_rope.falling:
+		_detach()
 	if is_stuck():
 		self_target = stuck_point()
 

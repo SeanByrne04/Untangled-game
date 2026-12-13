@@ -10,6 +10,13 @@ extends Node2D
 ## All rope points live in flat arrays here (_pos, _prev, ...); each Rope knows where its
 ## points start (`first`). Ropes get a copy of their points after every step.
 
+## A ghost rope was knocked loose and started to fall.
+signal ghosted(rope: Rope)
+
+## Px per second a knocked-loose ghost rope falls.
+const FALL_SPEED: float = 900.0
+## Extra reach (px) on top of resting contact that still counts as touching a ghost rope.
+const GHOST_TOUCH: float = 1.5
 const SUBSTEPS: int = 2
 const ITERATIONS: int = 4
 ## Velocity kept per frame (applied per substep as DAMPING^(1/SUBSTEPS)). Lower = heavier,
@@ -284,6 +291,8 @@ func _wake_for(rope: Rope) -> void:
 
 
 func _wake_rope(k: int) -> void:
+	if ropes[k].falling:
+		return
 	_rope_quiet[k] = 0
 	if _rope_awake[k] == 1:
 		return
@@ -316,7 +325,7 @@ func glide_pin(pin: Pin, target: Vector2) -> void:
 # --- Held pin --------------------------------------------------------------
 
 func grab(pin: Pin) -> void:
-	if held_pin != null or not pin.can_grab():
+	if held_pin != null or not pin.can_grab() or pin.rope.falling:
 		return
 	held_pin = pin
 	if gliding_pin == pin:
@@ -354,12 +363,14 @@ func _set_height(rope: Rope, i: int, h: float) -> void:
 # --- Step ------------------------------------------------------------------
 
 func step(delta: float) -> void:
-	if asleep and held_pin == null and gliding_pin == null and not _any_self_moving():
+	if asleep and held_pin == null and gliding_pin == null and not _any_self_moving() and not _any_falling():
 		last_step_usec = 0
 		return
 	var t0: int = Time.get_ticks_usec()
 	for pin in pins:
-		pin.physics_step(delta)
+		if not pin.rope.falling:
+			pin.physics_step(delta)
+	_fall(delta)
 	_elastic_recoil()
 	for m in _movers():
 		_wake_for(m.rope)
@@ -419,6 +430,7 @@ func step(delta: float) -> void:
 	_prune_tunnels()
 	_sync_ropes()
 	_update_sleep()
+	_check_ghosts()
 	last_step_usec = Time.get_ticks_usec() - t0
 	_renderer.refresh()
 
@@ -558,7 +570,7 @@ func _solve_tethers() -> void:
 
 
 func _pin_is_moving(pin: Pin) -> bool:
-	return pin == held_pin or pin == gliding_pin or pin.is_self_moving()
+	return pin == held_pin or pin == gliding_pin or (pin.rope != null and pin.rope.falling) or pin.is_self_moving()
 
 
 ## Pins moving this substep: the held one, one gliding into a slot, and self-moving ones.
@@ -569,14 +581,14 @@ func _movers() -> Array[Pin]:
 	if gliding_pin != null and gliding_pin != held_pin:
 		out.append(gliding_pin)
 	for pin in pins:
-		if pin != held_pin and pin != gliding_pin and pin.is_self_moving():
+		if pin != held_pin and pin != gliding_pin and not pin.rope.falling and pin.is_self_moving():
 			out.append(pin)
 	return out
 
 
 func _any_self_moving() -> bool:
 	for pin in pins:
-		if pin != held_pin and pin != gliding_pin and pin.is_self_moving():
+		if pin != held_pin and pin != gliding_pin and not pin.rope.falling and pin.is_self_moving():
 			return true
 	return false
 
@@ -624,7 +636,7 @@ func _pin_touches_rope_at(pin: Pin, c: Vector2) -> bool:
 		if stud.position.distance_to(c) < Pin.RADIUS * 2.0:
 			return true
 	for rope in ropes:
-		if rope == pin.rope:
+		if rope == pin.rope or rope.falling:
 			continue
 		var touch: float = Pin.RADIUS + rope.thickness * 0.5
 		for i in rope.segment_count():
@@ -642,7 +654,7 @@ func nearest_rope_point(pin: Pin, radius: float) -> Dictionary:
 	var best: Dictionary = {}
 	var best_d: float = radius * radius
 	for rope in ropes:
-		if rope == pin.rope:
+		if rope == pin.rope or rope.falling:
 			continue
 		for i in rope.point_count():
 			var p: int = rope.first + i
@@ -661,7 +673,7 @@ func press(pin: Pin, push: Vector2) -> void:
 	var reach: float = Pin.RADIUS + 4.0
 	for k in ropes.size():
 		var rope: Rope = ropes[k]
-		if rope == pin.rope:
+		if rope == pin.rope or rope.falling:
 			continue
 		var touched: bool = false
 		for i in rope.point_count():
@@ -778,7 +790,7 @@ func _sync_ropes() -> void:
 
 
 func is_settled() -> bool:
-	if held_pin != null or gliding_pin != null or _any_self_moving():
+	if held_pin != null or gliding_pin != null or _any_self_moving() or _any_falling():
 		return false
 	return asleep or max_point_speed() < SETTLE_SPEED
 
@@ -890,6 +902,92 @@ func _pt(rope: Rope, i: int) -> Vector2:
 	return _pos[rope.first + i]
 
 
+# --- Ghost ropes -------------------------------------------------------------
+
+func _any_falling() -> bool:
+	for rope in ropes:
+		if rope.falling:
+			return true
+	return false
+
+
+## Knocks loose any ghost rope that is locked in its slots and being touched.
+func _check_ghosts() -> void:
+	for k in ropes.size():
+		var rope: Rope = ropes[k]
+		if not rope.ghost or rope.falling or not rope.pin_start.is_in_matching_slot() or not rope.pin_end.is_in_matching_slot():
+			continue
+		# Not while it is still being placed.
+		if (held_pin != null and held_pin.rope == rope) or (gliding_pin != null and gliding_pin.rope == rope):
+			continue
+		if _is_touched(rope):
+			_knock_loose(k)
+
+
+## True if another rope or another rope's pin touches `rope`.
+func _is_touched(rope: Rope) -> bool:
+	for c in crossings:
+		if c.rope_a == rope or c.rope_b == rope:
+			return true
+	for other in ropes:
+		if other == rope or other.falling:
+			continue
+		for i in other.point_count():
+			var at: Vector2 = _pt(other, i)
+			var reach: float = (rope.thickness + other.thickness) * 0.5 + COLLISION_MARGIN + GHOST_TOUCH
+			if i == 0 or i == other.point_count() - 1:
+				reach = Pin.RADIUS + rope.thickness * 0.5 + GHOST_TOUCH
+			for j in rope.segment_count():
+				if Geometry2D.get_closest_point_to_segment(at, _pt(rope, j), _pt(rope, j + 1)).distance_squared_to(at) < reach * reach:
+					return true
+	return false
+
+
+func _knock_loose(k: int) -> void:
+	var rope: Rope = ropes[k]
+	for i in range(crossings.size() - 1, -1, -1):
+		if crossings[i].rope_a == rope or crossings[i].rope_b == rope:
+			crossings.remove_at(i)
+	for i in range(under_passes.size() - 1, -1, -1):
+		if under_passes[i].rope == rope or under_passes[i].over == rope:
+			under_passes.remove_at(i)
+	_clear_tunnels()
+	_sleep_rope(k)
+	rope.falling = true
+	for pin: Pin in [rope.pin_start, rope.pin_end]:
+		pin.on_dislodged()
+		if pin.slot != null:
+			pin.slot.occupant = null
+			pin.slot = null
+		pin.modulate.a = 0.4
+	asleep = false
+	ghosted.emit(rope)
+
+
+## Drops falling ropes, keeping their shape, until their lowest point reaches the bottom.
+func _fall(delta: float) -> void:
+	for k in ropes.size():
+		var rope: Rope = ropes[k]
+		if not rope.falling:
+			continue
+		var lowest: float = 0.0
+		for p in range(rope.first, rope.first + rope.point_count()):
+			lowest = maxf(lowest, _pos[p].y)
+		var drop: float = minf(FALL_SPEED * delta, bounds.end.y - Pin.RADIUS - lowest)
+		if drop <= 0.5:
+			rope.falling = false
+			rope.pin_start.modulate.a = 1.0
+			rope.pin_end.modulate.a = 1.0
+			_wake_rope(k)
+			continue
+		for p in range(rope.first, rope.first + rope.point_count()):
+			_pos[p].y += drop
+			_prev[p] = _pos[p]
+		rope.pin_start.position.y += drop
+		rope.pin_end.position.y += drop
+		asleep = false
+
+
 # --- Bounds ----------------------------------------------------------------
 
 func _clamp_point(p: Vector2, margin: float) -> Vector2:
@@ -920,6 +1018,8 @@ func _build_candidates() -> void:
 	_chunk_from.resize(0)
 	_chunk_to.resize(0)
 	for rope in ropes:
+		if rope.falling:
+			continue
 		var last: int = rope.first + rope.point_count() - 1
 		for from in range(rope.first, last, CHUNK):
 			var to: int = mini(from + CHUNK, last)

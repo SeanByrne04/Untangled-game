@@ -67,8 +67,9 @@ Levels 6-100 must be regenerated after these tasks. `docs/design.md` and the pin
 - [x] 3B.4 Mirror pin ("anti-gravity"): the held pin moves opposite to the finger (left moves it right, up moves it down).
   - Assumed: mirrored around the point where the pin was grabbed, and clamped to the board.
   - `MirrorPin`, pin type `"mirror"`. Smoke test covers it. The level generator must mirror its solution drag path (3B.7).
-- [ ] 3B.5 Ghost rope: once locked in its final slots, if any other rope or pin touches it, it turns ghost, leaves its slots and falls to the bottom of the screen, and has to be placed again.
+- [x] 3B.5 Ghost rope: once locked in its final slots, if any other rope or pin touches it, it turns ghost, leaves its slots and falls to the bottom of the screen, and has to be placed again.
   - Assumed: only the ghost rope falls; ropes can pass through it while it falls.
+  - Rope type `"ghost"`, drawn pale. A crossing, another rope or a rope pin touching it once locked knocks it loose. Assumed: anchors don't count (ropes are meant to wrap round them), and a ghost rope can't have a fixed end. Smoke test covers it.
 - [ ] 3B.6 Harder shapes: more crossings, and solved states that are not just straight lines. Solved ropes should wrap around pins (using anchors), so the answer is not obvious at a glance. Update the generator's layouts and crossing windows to match.
 - [ ] 3B.7 Introduce each new mechanic one at a time in the level ladder (milestone plus easy levels), then regenerate all ladder levels.
 - **GATE 3B** - Sean tries each new mechanic and checks speed on his laptop and phone.

@@ -15,6 +15,10 @@ const ELASTIC_MAX_STRETCH: float = 1.5
 var color: Color
 var thickness: float
 var elastic: bool = false
+## Ghost rope (roadmap 3B.5): once locked in its slots, anything touching it knocks it
+## loose and it falls to the bottom of the board, passing through everything on the way.
+var ghost: bool = false
+var falling: bool = false
 var rest_length: float
 var segment_length: float
 

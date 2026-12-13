@@ -55,6 +55,7 @@ func _run() -> void:
 	_test_anchor()
 	_test_fixed_end()
 	_test_mirror_pin()
+	_test_ghost_rope()
 	_test_playtest_log()
 	_test_progress()
 	_test_game_shell()
@@ -880,6 +881,41 @@ func _test_mirror_pin() -> void:
 	world.release()
 	_steps(30)
 	_check(pin.position.distance_to(from + Vector2(60, 90)) < 3.0, "released, it stays there")
+
+
+func _test_ghost_rope() -> void:
+	print("Ghost rope")
+	var d: Dictionary = {"version": 2, "star_times": [30, 60],
+		"slots": [{"color": "red", "at": [200, 500]}, {"color": "red", "at": [520, 500]},
+			{"color": "blue", "at": [100, 1000]}, {"color": "blue", "at": [620, 1000]}],
+		"ropes": [{"color": "red", "type": "ghost", "path": [[200, 700], [520, 700]]},
+			{"color": "blue", "length": 700, "path": [[60, 850], [660, 850]]}]}
+	var data: LevelData = LevelData.from_dict(d)
+	_check(data.is_valid(), "a ghost rope parses (%s)" % ", ".join(data.errors))
+	level.apply_level_data(data)
+	var world: RopeWorld = level.world
+	var red: Rope = world.ropes[0]
+	_steps(60)
+	_drag(red.pin_start, [level.slots[0].position])
+	_drag(red.pin_end, [level.slots[1].position])
+	_steps(120)
+	_check(red.ghost and red.pin_start.slot != null and red.pin_end.slot != null and not red.falling, "placed clear of everything it stays in its slots")
+	world.grab(world.ropes[1].pin_end)
+	world.ropes[1].pin_end.on_drag(Vector2(360, 500))
+	for i in 120:
+		level.step_world(DT)
+		if red.falling:
+			break
+	_check(red.falling and red.pin_start.slot == null and level.slots[0].occupant == null, "touched, it leaves its slots and falls")
+	world.release()
+	_steps(180)
+	var lowest: float = 0.0
+	for p in red.points:
+		lowest = maxf(lowest, p.y)
+	_check(not red.falling and lowest > world.bounds.end.y - 80.0, "it lands at the bottom (y %.0f)" % lowest)
+	world.grab(red.pin_start)
+	_check(world.held_pin == red.pin_start, "and can be picked up again")
+	world.release()
 
 
 func _test_playtest_log() -> void:

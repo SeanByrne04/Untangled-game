@@ -38,7 +38,7 @@ One JSON file per level in `new-game-project/levels/`, named `level_NNN.json` (`
 | `ropes[].color` | Colour name: `red`, `blue`, `green`, `yellow`, `purple`, `orange`. |
 | `ropes[].length` | Rope length in px - for authored levels, the rope's solved route between its two slots x 1.05 (design rule). `"auto"` = the two slots of its colour furthest apart x 1.05. |
 | `ropes[].pins` | Pin type at each end, start first: `standard`, `weight`, `balloon`, `sticky`, `mirror` (moves opposite to the finger) or `fixed` (that end never moves and needs no slot; one end per rope; see the pin-types skill). |
-| `ropes[].type` | Optional rope type: `normal` (default) or `elastic`. |
+| `ropes[].type` | Optional rope type: `normal` (default), `elastic` or `ghost` (knocked out of its slots and drops to the bottom if anything touches it once locked). |
 | `ropes[].path` | Starting shape, start pin first, in board pixels (720 x 1280 portrait). Scaled about its centre to the rope's length. |
 | `anchors[]` | Optional fixed studs `[[x, y], ...]`: they never move and ropes wrap around them. Inside the slot area, at least 80 px from any slot. |
 | `crossings[]` | Starting over/under: rope `over` lies on top of rope `under` at the crossing nearest `at`. Crossings not listed default to the later rope (higher index) on top. |

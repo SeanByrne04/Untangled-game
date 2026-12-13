@@ -32,7 +32,7 @@ var slots: Array[Dictionary] = []
 ## Fixed studs (FixedPin) ropes wrap around.
 var anchors: PackedVector2Array = PackedVector2Array()
 ## Each: {color: String, path: PackedVector2Array, length: float (<= 0 = auto), pins: PackedStringArray,
-## type: String ("normal" or "elastic")}
+## type: String ("normal", "elastic" or "ghost")}
 var ropes: Array[Dictionary] = []
 ## Each: {over: int, under: int, at: Vector2} (rope indices).
 var crossings: Array[Dictionary] = []
@@ -123,7 +123,9 @@ static func from_dict(d: Dictionary) -> LevelData:
 				level.errors.append("rope %d: unknown pin type '%s'" % [k, pin])
 		var length: Variant = r.get("length", "auto")
 		var type: String = str(r.get("type", "normal"))
-		if not type in ["normal", "elastic"]:
+		if type == "ghost" and pins.has("fixed"):
+			level.errors.append("rope %d: a ghost rope can't have a fixed end" % k)
+		if not type in ["normal", "elastic", "ghost"]:
 			level.errors.append("rope %d: unknown type '%s'" % [k, type])
 		level.ropes.append({
 			"type": type,

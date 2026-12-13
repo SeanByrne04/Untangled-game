@@ -95,6 +95,7 @@ func _ready() -> void:
 	add_child(overlay)
 	_build_hud()
 	load_level(0)
+	world.ghosted.connect(func(_rope: Rope) -> void: Sfx.play("drop"))
 
 
 func _draw() -> void:
@@ -246,6 +247,7 @@ func apply_level_data(level_data: LevelData) -> void:
 			"length": level_data.rope_auto_length(r, ROPE_SLACK) if length <= 0.0 else length,
 			"pins": r["pins"],
 			"elastic": r["type"] == "elastic",
+			"ghost": r["type"] == "ghost",
 			"height": 1.0,
 		})
 	build_from_specs(specs, level_data.crossings, level_data.anchors)
@@ -357,6 +359,7 @@ func build_from_specs(specs: Array[Dictionary], crossing_tops: Array[Dictionary]
 		if spec.get("elastic", false):
 			rope.elastic = true
 			rope.thickness = ELASTIC_THICKNESS
+		rope.ghost = spec.get("ghost", false)
 		var pins: PackedStringArray = spec.get("pins", PackedStringArray(["standard", "standard"]))
 		world.add_rope(rope, make_pin(pins[0]), make_pin(pins[1]))
 	for at in anchors:
