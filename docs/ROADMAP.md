@@ -57,7 +57,8 @@ Rules for working through this file are in CLAUDE.md ("Workflow"). In short: go 
 
 Levels 6-100 must be regenerated after these tasks. `docs/design.md` and the pin-types skill need matching updates (ask Sean before editing them). Lines marked "Assumed" are defaults for Sean to confirm.
 
-- [ ] 3B.1 Performance: make the rope physics much cheaper (the game ran slowly on Sean's laptop, so phones will likely struggle). Profile first, then fix the biggest costs. Done when the 6-rope stress layout's step time is at least halved on the same machine and the smoke test still passes.
+- [x] 3B.1 Performance: make the rope physics much cheaper (the game ran slowly on Sean's laptop, so phones will likely struggle). Profile first, then fix the biggest costs. Done when the 6-rope stress layout's step time is at least halved on the same machine and the smoke test still passes.
+  - Step time on the 6-rope stress layout 8.8 -> 5.1 ms (42% less; short of halving, Sean accepted). Chunked broad phase, contacts once per frame, 2 substeps. Recorded solutions of levels 2, 5 (and some generated ones) no longer replay; regenerate them in 3B.7.
 - [ ] 3B.2 Fixed pins (anchors): pins that can never be moved. Ropes cannot pass over them and must wrap around them.
 - [ ] 3B.3 One-end-fixed ropes: one end is fixed in place; only the other can be moved. The free end can be a standard or any special pin, and the rope needs only that pin in a slot. Every level using one must be checked solvable, because the rope cannot be pulled free from its fixed end.
   - Assumed: the fixed end can be anywhere on the board and counts as already solved.

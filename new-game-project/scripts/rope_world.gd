@@ -10,7 +10,7 @@ extends Node2D
 ## All rope points live in flat arrays here (_pos, _prev, ...); each Rope knows where its
 ## points start (`first`). Ropes get a copy of their points after every step.
 
-const SUBSTEPS: int = 3
+const SUBSTEPS: int = 2
 const ITERATIONS: int = 4
 ## Velocity kept per frame (applied per substep as DAMPING^(1/SUBSTEPS)). Lower = heavier,
 ## slower ropes that don't whip.
@@ -35,7 +35,7 @@ const ELASTIC_RECOIL_MAX: float = 5.0
 const ELASTIC_RECOIL_MIN: float = 3.0
 ## Held pin smoothing: fraction of the way to the finger per substep, and max px per substep.
 const PIN_FOLLOW: float = 0.35
-const MAX_PIN_STEP: float = 6.0
+const MAX_PIN_STEP: float = 8.0
 ## No rope point moves faster than this (px per substep) from momentum. Two ropes closing
 ## on each other can then never jump past one another in one substep (2 x 7 < thickness),
 ## so fast moves can't tunnel through.
@@ -63,15 +63,14 @@ const SLEEP_FRAMES: int = 30
 ## A rope is solid to itself: its own segments collide when at least this many segments
 ## apart (closer ones are neighbours along a bend, which the bend limit keeps apart).
 const SELF_GAP: int = 4
-## Collision pairs are picked each substep from the frame's candidates with this much
-## slack (px) for movement within the substep.
-const CONTACT_SLACK: float = 4.0
+## Collision pairs are picked once per frame from the frame's candidates with this much
+## slack (px) for movement within the frame.
+const CONTACT_SLACK: float = MAX_PIN_STEP * SUBSTEPS
 ## The broad phase runs once per frame, so its pairs allow this much movement (px): the
 ## most the held pin can travel in one frame.
 const FRAME_SLACK: float = MAX_PIN_STEP * SUBSTEPS
-## Broad-phase grid cell (px). Must exceed the largest candidate reach
-## (rope thickness + segment length + COLLISION_MARGIN + FRAME_SLACK).
-const GRID_CELL: float = 64.0
+## Segments per broad-phase box.
+const CHUNK: int = 4
 ## A rope crossing another twice whose direction at the two crossings differs this much
 ## (dot product at or below) has turned back: a hook around the other rope.
 const HOOK_TURN_DOT: float = -0.3
@@ -122,11 +121,10 @@ var _rope_awake: PackedByteArray = PackedByteArray()
 var _rope_quiet: PackedInt32Array = PackedInt32Array()
 var _renderer: RopeRenderer
 
-# Broad phase: segment p = points p..p+1 (same rope). Linked lists per grid cell.
-var _grid_w: int = 1
-var _grid_h: int = 1
-var _cell_head: PackedInt32Array = PackedInt32Array()
-var _cell_next: PackedInt32Array = PackedInt32Array()
+# Broad phase: segment p = points p..p+1 (same rope), boxed in chunks.
+var _chunk_box: Array[Rect2] = []
+var _chunk_from: PackedInt32Array = PackedInt32Array()
+var _chunk_to: PackedInt32Array = PackedInt32Array()
 ## Candidate segment pairs (p, q), rope of p < rope of q. All of them, and the ones that collide.
 var _cand: PackedInt32Array = PackedInt32Array()
 ## Overlaps between ropes that no crossing explains (something got squeezed through):
@@ -217,7 +215,6 @@ func add_rope(rope: Rope, start_pin: Pin, end_pin: Pin) -> void:
 		_rope_of.append(ri)
 		_half_extent.append((rope.thickness + rope.segment_length) * 0.5)
 		_seg_len.append(rope.segment_length)
-	_cell_next.resize(_pos.size())
 	_rope_awake.append(1)
 	_rope_quiet.append(0)
 	wake()
@@ -356,8 +353,8 @@ func step(delta: float) -> void:
 	_frame_pos = _pos.duplicate()
 	_build_candidates()
 	_wake_touched_ropes()
+	_build_contacts()
 	for _s in SUBSTEPS:
-		_build_contacts()
 		var movers: Array[Pin] = _movers()
 		if movers.is_empty():
 			_substep(damping)
@@ -426,10 +423,12 @@ func _substep(damping: float) -> void:
 		_solve_distance(iter % 2 == 1)
 		if iter == ITERATIONS - 1:
 			_solve_tethers()
-		_solve_bending(BEND_STIFFNESS)
 		_solve_collisions()
 		_solve_tunnels()
-		_solve_pin_collisions()
+		# The two costliest passes run every other iteration; the hard passes below finish them.
+		if iter % 2 == 1:
+			_solve_bending(BEND_STIFFNESS)
+			_solve_pin_collisions()
 		_enforce_crossings()
 	for _k in CURVATURE_PASSES:
 		_solve_bending(1.0)
@@ -883,63 +882,62 @@ func _clamp_to_bounds() -> void:
 		if _rope_awake[_rope_of[rope.first]] == 0:
 			continue
 		var m: float = rope.thickness * 0.5
+		var inside: Rect2 = bounds.grow(-m)
 		for p in range(rope.first, rope.first + rope.point_count()):
-			if _w[p] > 0.0:
+			if not inside.has_point(_pos[p]) and _w[p] > 0.0:
 				_pos[p] = _clamp_point(_pos[p], m)
 
 
 # --- Broad phase -----------------------------------------------------------
 
-## Bins every segment by midpoint into a grid, then lists segment pairs from different
-## ropes that are close enough to touch or cross at any time this frame. Run once per frame;
-## _build_contacts narrows it down each substep.
+## Boxes each rope in chunks of CHUNK segments, then lists segment pairs from overlapping
+## chunks that are close enough to touch or cross at any time this frame. Run once per frame;
+## _build_contacts narrows it down to the pairs that collide.
 func _build_candidates() -> void:
-	var n: int = _pos.size()
-	_grid_w = maxi(1, ceili(bounds.size.x / GRID_CELL) + 2)
-	_grid_h = maxi(1, ceili(bounds.size.y / GRID_CELL) + 2)
-	_cell_head.resize(_grid_w * _grid_h)
-	_cell_head.fill(-1)
-	_cell_next.resize(n)
-	_mid.resize(n)
-	var ox: float = bounds.position.x - GRID_CELL
-	var oy: float = bounds.position.y - GRID_CELL
-	var inv_cell: float = 1.0 / GRID_CELL
+	_mid.resize(_pos.size())
+	_chunk_box.resize(0)
+	_chunk_from.resize(0)
+	_chunk_to.resize(0)
 	for rope in ropes:
-		for p in range(rope.first, rope.first + rope.point_count() - 1):
-			var m: Vector2 = (_pos[p] + _pos[p + 1]) * 0.5
-			_mid[p] = m
-			var cell: int = clampi(floori((m.y - oy) * inv_cell), 0, _grid_h - 1) * _grid_w \
-				+ clampi(floori((m.x - ox) * inv_cell), 0, _grid_w - 1)
-			_cell_next[p] = _cell_head[cell]
-			_cell_head[cell] = p
+		var last: int = rope.first + rope.point_count() - 1
+		for from in range(rope.first, last, CHUNK):
+			var to: int = mini(from + CHUNK, last)
+			_mid[from] = (_pos[from] + _pos[from + 1]) * 0.5
+			var box: Rect2 = Rect2(_mid[from], Vector2.ZERO)
+			for p in range(from + 1, to):
+				_mid[p] = (_pos[p] + _pos[p + 1]) * 0.5
+				box = box.expand(_mid[p])
+			_chunk_box.append(box.grow(_half_extent[from]))
+			_chunk_from.append(from)
+			_chunk_to.append(to)
 
 	_cand.resize(0)
 	var extra: float = COLLISION_MARGIN + FRAME_SLACK
-	for rope in ropes:
-		var ra: int = _rope_of[rope.first]
-		for p in range(rope.first, rope.first + rope.point_count() - 1):
-			var mp: Vector2 = _mid[p]
-			var ep: float = _half_extent[p] + extra
-			var cx: int = clampi(floori((mp.x - ox) * inv_cell), 0, _grid_w - 1)
-			var cy: int = clampi(floori((mp.y - oy) * inv_cell), 0, _grid_h - 1)
-			for gy in range(maxi(cy - 1, 0), mini(cy + 2, _grid_h)):
-				var row: int = gy * _grid_w
-				for gx in range(maxi(cx - 1, 0), mini(cx + 2, _grid_w)):
-					var q: int = _cell_head[row + gx]
-					while q >= 0:
-						if _rope_of[q] > ra or (_rope_of[q] == ra and q >= p + SELF_GAP):
-							var reach: float = ep + _half_extent[q]
-							if mp.distance_squared_to(_mid[q]) <= reach * reach:
-								_cand.append(p)
-								_cand.append(q)
-						q = _cell_next[q]
-	_build_pin_candidates(ox, oy, inv_cell)
+	var chunks: int = _chunk_from.size()
+	for i in chunks:
+		var box: Rect2 = _chunk_box[i].grow(extra)
+		var ra: int = _rope_of[_chunk_from[i]]
+		# Chunks are in rope order, so j > i keeps the rope of p at or below the rope of q.
+		# Within one chunk nothing is SELF_GAP apart.
+		for j in range(i + 1, chunks):
+			if not box.intersects(_chunk_box[j], true):
+				continue
+			var same: bool = _rope_of[_chunk_from[j]] == ra
+			for p in range(_chunk_from[i], _chunk_to[i]):
+				var mp: Vector2 = _mid[p]
+				var ep: float = _half_extent[p] + extra
+				for q in range(maxi(_chunk_from[j], p + SELF_GAP) if same else _chunk_from[j], _chunk_to[j]):
+					var reach: float = ep + _half_extent[q]
+					if mp.distance_squared_to(_mid[q]) <= reach * reach:
+						_cand.append(p)
+						_cand.append(q)
+	_build_pin_candidates()
 
 
 ## Pins resting on the board (not held or gliding) are solid: ropes can't pass over them,
 ## only a moving pin passes over ropes. Lists the segments near each resting pin, leaving
 ## out the end of the pin's own rope.
-func _build_pin_candidates(ox: float, oy: float, inv_cell: float) -> void:
+func _build_pin_candidates() -> void:
 	_pin_cand.resize(0)
 	for k in pins.size():
 		var pin: Pin = pins[k]
@@ -949,18 +947,16 @@ func _build_pin_candidates(ox: float, oy: float, inv_cell: float) -> void:
 		var own_end: int = own.first + (0 if own.end_index_of(pin) == 0 else own.segment_count() - 1)
 		var skip: int = ceili((Pin.RADIUS + own.thickness * 0.5 + COLLISION_MARGIN) / own.segment_length) + 1
 		var c: Vector2 = pin.position
-		var cx: int = clampi(floori((c.x - ox) * inv_cell), 0, _grid_w - 1)
-		var cy: int = clampi(floori((c.y - oy) * inv_cell), 0, _grid_h - 1)
-		for gy in range(maxi(cy - 1, 0), mini(cy + 2, _grid_h)):
-			for gx in range(maxi(cx - 1, 0), mini(cx + 2, _grid_w)):
-				var q: int = _cell_head[gy * _grid_w + gx]
-				while q >= 0:
-					if not (_rope_of[q] == _rope_of[own.first] and absi(q - own_end) <= skip):
-						var reach: float = Pin.RADIUS + _half_extent[q] + COLLISION_MARGIN + FRAME_SLACK
-						if c.distance_squared_to(_mid[q]) <= reach * reach:
-							_pin_cand.append(k)
-							_pin_cand.append(q)
-					q = _cell_next[q]
+		var pad: float = Pin.RADIUS + COLLISION_MARGIN + FRAME_SLACK
+		for i in _chunk_from.size():
+			if not _chunk_box[i].grow(pad).has_point(c):
+				continue
+			for q in range(_chunk_from[i], _chunk_to[i]):
+				if not (_rope_of[q] == _rope_of[own.first] and absi(q - own_end) <= skip):
+					var reach: float = pad + _half_extent[q]
+					if c.distance_squared_to(_mid[q]) <= reach * reach:
+						_pin_cand.append(k)
+						_pin_cand.append(q)
 
 
 func _clear_tunnels() -> void:
