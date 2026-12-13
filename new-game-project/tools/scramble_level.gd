@@ -136,6 +136,7 @@ func _ladder(from: int, to: int) -> bool:
 				print("  level %d seed %d: no layout fits" % [number, seed])
 				continue
 			recipe["difficulty"] = p["difficulty"]
+			recipe["crossings"] = want
 			recipe["star_times"] = [60, 120]
 			var data: LevelData = _scramble(number, recipe, seed)
 			if data == null:
@@ -206,6 +207,12 @@ func _scramble(number: int, recipe: Dictionary, seed: int) -> LevelData:
 	# Every end dragged once, in random order: 150-350 px in a random direction.
 	var solution: Array[Dictionary] = []
 	var area: Rect2 = LevelData.SLOT_AREA
+	# Aim for a crossing count inside the recipe's window: each move's spot is picked to
+	# use about its share of what's left (estimated by how many rope segments the drag
+	# line crosses).
+	var goal: int = -1
+	if recipe.has("crossings"):
+		goal = rng.randi_range(int(recipe["crossings"][0]), int(recipe["crossings"][1]))
 	while not ends.is_empty():
 		var pick: Vector2i = ends[rng.randi_range(0, ends.size() - 1)]
 		ends.erase(pick)
@@ -217,10 +224,13 @@ func _scramble(number: int, recipe: Dictionary, seed: int) -> LevelData:
 		var target: Vector2 = from
 		# Several valid spots; the one farthest from the other pins wins, so the tangle
 		# spreads over the board instead of bunching into one corner.
-		var best_spread: float = -1.0
+		var best_score: float = INF
 		var found: int = 0
-		for _try in 300:
-			if found >= 10:
+		var share: float = 0.0
+		if goal >= 0:
+			share = float(goal - world.crossings.size()) / float(ends.size() + 1)
+		for _try in 400:
+			if found >= 14:
 				break
 			# Across another rope: a point on it, then past it on the side away from the pin.
 			var other: Rope = world.ropes[rng.randi_range(0, world.ropes.size() - 1)]
@@ -244,8 +254,11 @@ func _scramble(number: int, recipe: Dictionary, seed: int) -> LevelData:
 				for other_pin in world.pins:
 					if other_pin != pin:
 						spread = minf(spread, other_pin.position.distance_to(t))
-				if spread > best_spread:
-					best_spread = spread
+				var score: float = -minf(spread, 220.0)
+				if goal >= 0:
+					score += absf(float(_line_crossings(world, rope, from, t)) - share) * 120.0
+				if score < best_score:
+					best_score = score
 					target = t
 		var mid: Vector2 = from.lerp(target, 0.5) + Vector2(rng.randf_range(-60.0, 60.0), rng.randf_range(-60.0, 60.0))
 		_drag(pin, PackedVector2Array([mid, target]), false)
@@ -286,6 +299,20 @@ func _scramble(number: int, recipe: Dictionary, seed: int) -> LevelData:
 		data.crossings.append({"over": world.ropes.find(c.top), "under": world.ropes.find(c.bottom()), "at": c.point})
 	data.solution = solution
 	return data
+
+
+## How many segments of other ropes the straight line a..b crosses (a cheap guess at
+## how many crossings dragging `rope`'s end from a to b makes).
+func _line_crossings(world: RopeWorld, rope: Rope, a: Vector2, b: Vector2) -> int:
+	var n: int = 0
+	for other in world.ropes:
+		if other == rope:
+			continue
+		var pts: PackedVector2Array = other.points
+		for i in range(1, pts.size()):
+			if Geometry2D.segment_intersects_segment(a, b, pts[i - 1], pts[i]) != null:
+				n += 1
+	return n
 
 
 func _route(r: Dictionary) -> PackedVector2Array:
