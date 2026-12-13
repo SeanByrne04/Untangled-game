@@ -58,7 +58,8 @@ Rules for working through this file are in CLAUDE.md ("Workflow"). In short: go 
 - [ ] 4.2 Star times calculated per level.
 - [ ] 4.3 Difficulty curve: milestone every 15 levels (15, 30, 45, 60, 75, 90), 2-3 easy levels after each, breather every ~10.
 - [ ] 4.4 Generate levels 1-100, each a little harder than the last (Sean, GATE 2) (levels using pins #5/#6 stay as placeholders until 3.6 is done).
-- [ ] 4.5 Debug-only level select to jump to any level.
+- [x] 4.5 Debug-only level select to jump to any level.
+  - Debug builds: Settings > "Debug: all levels open", then tap any level on the path.
 - **GATE 4** - Sean plays a sample (e.g. 1, 10, 15, 16, 30, 50, 75, 100) and gives difficulty feedback.
 
 ## Phase 5 - Game shell
@@ -68,7 +69,8 @@ Rules for working through this file are in CLAUDE.md ("Workflow"). In short: go 
   - `Progress` in user://progress.cfg: best stars and time per level, settings.
 - [x] 5.3 Settings: music, sound, haptics toggles; placeholders for privacy options + restore purchase.
   - Music/sound toggles are saved but there is no audio yet (5.4).
-- [ ] 5.4 Audio: SFX (grab, drop, slot snap, win) + calm music loop (placeholder assets OK, list them for Sean).
+- [x] 5.4 Audio: SFX (grab, drop, slot snap, win) + calm music loop (placeholder assets OK, list them for Sean).
+  - Placeholders made by a Python script: `assets/audio/grab.wav`, `drop.wav`, `snap.wav`, `win.wav`, `music_loop.wav` (16 s, 4 soft chords). `SoundBank` + `Sfx.play()`; Sound/Music toggles work.
 - [x] 5.5 Haptics on slot snap and win (respects toggle).
   - `Haptics.buzz`; also used by the weight pin landing.
 - [x] 5.6 Pause menu with optional "How to play" (never opens by itself).

@@ -66,7 +66,10 @@ func _process(_delta: float) -> bool:
 	_frame += 1
 	if _frame == 1:
 		level.set_physics_process(false)
-		_ok = _author(int(_args.get("level", "0")))
+		if _args.has("ladder"):
+			_ok = _ladder(int(_args.get("from", str(LevelLadder.FIRST_GENERATED))), int(_args.get("to", str(LevelLadder.LAST))))
+		else:
+			_ok = _author(int(_args.get("level", "0")))
 		if not _args.has("shot"):
 			quit(0 if _ok else 1)
 	elif _frame == 4 and _args.has("shot"):
@@ -99,14 +102,74 @@ func _author(number: int) -> bool:
 			return false
 		var result: String = _verify(number, path)
 		print("  seed %d: %d crossings, %s" % [seed, n, result])
-		if result == "solves":
+		if result.begins_with("solves"):
 			print("level %d: %d ropes, %d crossings, seed %d -> %s" % [number, data.ropes.size(), n, seed, path])
 			return true
 	push_error("no seed in %d..%d worked for level %d" % [first, first + tries - 1, number])
 	return false
 
 
-## Builds the solved board, scrambles it with `seed`, and returns the tangled level.
+## Ladder mode (roadmap 4.4): makes levels `from`..`to` from LevelLadder's plan - a random
+## solved layout per seed, scrambled, kept if its crossing count is in the plan's window
+## and it reloads and solves. Skips existing files unless --redo; never touches hand-edited
+## ones. Returns false if any level found no seed.
+func _ladder(from: int, to: int) -> bool:
+	var all_ok: bool = true
+	var tries: int = int(_args.get("tries", "60"))
+	for number in range(from, to + 1):
+		var path: String = "res://levels/level_%03d.json" % number
+		if FileAccess.file_exists(path):
+			if LevelData.from_file(path).hand_edited or not _args.has("redo"):
+				continue
+		var p: Dictionary = LevelLadder.plan(number)
+		var want: Array = p["crossings"]
+		var done: bool = false
+		for t in tries:
+			var seed: int = number * 1000 + t + int(_args.get("seed", "0"))
+			var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+			rng.seed = seed
+			var recipe: Dictionary = LevelLadder.layout(p, rng)
+			if recipe.is_empty():
+				continue
+			recipe["difficulty"] = p["difficulty"]
+			recipe["star_times"] = [60, 120]
+			var data: LevelData = _scramble(number, recipe, seed)
+			if data == null:
+				print("  level %d seed %d: solved layout isn't clean" % [number, seed])
+				continue
+			var n: int = data.crossings.size()
+			if n < int(want[0]) or n > int(want[1]):
+				print("  level %d seed %d: %d crossings, want %d-%d" % [number, seed, n, want[0], want[1]])
+				continue
+			var st: Array[float] = LevelLadder.star_times(data.ropes.size(), n)
+			data.star_times = st
+			data.hand_edited = false
+			data.generator = "scramble_level.gd --ladder (LevelLadder)"
+			var tmp: String = "user://ladder_%03d.json" % number
+			if data.save(ProjectSettings.globalize_path(tmp)) != OK:
+				push_error("can't write %s" % tmp)
+				return false
+			var result: String = _verify(number, tmp)
+			print("  level %d seed %d: %d crossings, %s" % [number, seed, n, result])
+			if result.begins_with("solves"):
+				DirAccess.copy_absolute(ProjectSettings.globalize_path(tmp), ProjectSettings.globalize_path(path))
+				DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
+				var kinds: PackedStringArray = PackedStringArray()
+				for r in data.ropes:
+					kinds.append("%s%s%s" % [r["color"], "" if r["pins"] == PackedStringArray(["standard", "standard"]) else str(Array(r["pins"])), " elastic" if r["type"] == "elastic" else ""])
+				print("level %d: %d ropes, %d crossings, seed %d [%s]%s" % [number, data.ropes.size(), n, seed, ", ".join(kinds),
+					"" if p["idea"] == "" else " NEW: " + p["idea"]])
+				done = true
+				break
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
+		if not done:
+			push_error("level %d: no seed worked in %d tries" % [number, tries])
+			all_ok = false
+	return all_ok
+
+
+## Builds the solved board, scrambles it with `seed`, and returns the tangled level, or
+## null if the solved board isn't clean (ropes crossing before any move).
 func _scramble(number: int, recipe: Dictionary, seed: int) -> LevelData:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = seed
@@ -133,6 +196,8 @@ func _scramble(number: int, recipe: Dictionary, seed: int) -> LevelData:
 	level.build_from_specs(specs)
 	_steps(60)
 	var world: RopeWorld = level.world
+	if not world.crossings.is_empty():
+		return null
 
 	# Every end dragged once, in random order: 150-350 px in a random direction.
 	var solution: Array[Dictionary] = []
@@ -194,7 +259,7 @@ func _scramble(number: int, recipe: Dictionary, seed: int) -> LevelData:
 	data.hand_edited = true
 	data.generator = "scramble_level.gd"
 	data.difficulty = recipe["difficulty"]
-	data.star_times = [float(recipe["star_times"][0]), float(recipe["star_times"][1])]
+	data.star_times = [float(recipe["star_times"][0]), float(recipe["star_times"][1])] as Array[float]
 	data.slots = slot_data
 	for k in world.ropes.size():
 		var rope: Rope = world.ropes[k]
@@ -228,8 +293,7 @@ func _path_length(path: PackedVector2Array) -> float:
 	return total
 
 
-## `route` resampled, with a gentle sideways bulge (toward the board centre) so its length
-## is `length`: the solved rope has its slack, and its ends stay on its slots.
+## `route` resampled, with gentle sideways waves so its length is `length`: the solved rope has its slack, and its ends stay on its slots.
 func _with_slack(route: PackedVector2Array, length: float) -> PackedVector2Array:
 	var total: float = _path_length(route)
 	var n: int = maxi(8, int(total / 20.0))
@@ -249,6 +313,9 @@ func _with_slack(route: PackedVector2Array, length: float) -> PackedVector2Array
 	if normals[n / 2].dot(Level.VIEW_SIZE * 0.5 - base[n / 2]) < 0.0:
 		for i in normals.size():
 			normals[i] = -normals[i]
+	# Several small waves (about one per 300 px) rather than one big bulge, so a solved rope
+	# keeps close to its route and clear of its neighbours.
+	var humps: float = float(maxi(1, int(round(total / 300.0))))
 	var lo: float = 0.0
 	var hi: float = 300.0
 	var out: PackedVector2Array = base
@@ -256,7 +323,7 @@ func _with_slack(route: PackedVector2Array, length: float) -> PackedVector2Array
 		var amp: float = (lo + hi) * 0.5
 		out = PackedVector2Array()
 		for s in n + 1:
-			out.append(base[s] + normals[s] * amp * sin(PI * float(s) / float(n)))
+			out.append(base[s] + normals[s] * amp * sin(PI * humps * float(s) / float(n)))
 		if _path_length(out) < length:
 			lo = amp
 		else:
@@ -264,7 +331,12 @@ func _with_slack(route: PackedVector2Array, length: float) -> PackedVector2Array
 	return out
 
 
-## Reloads the saved file and replays its solution: "solves", or why not.
+## Reloads the saved file and replays its solution: "solves", or why not. If the reload
+## finds slightly different crossings (ropes resting exactly in contact), the file's
+## crossing list is rewritten from the reload and checked again. If one pass of the
+## solution leaves crossings, it is replayed again (up to 3 passes) and the saved solution
+## becomes all of them - each pass pulls ends back the way they came, which clears what
+## a pass before missed.
 func _verify(number: int, path: String) -> String:
 	var loaded: LevelData = LevelData.from_file(path)
 	var world: RopeWorld = level.world
@@ -272,7 +344,17 @@ func _verify(number: int, path: String) -> String:
 	level.apply_level_data(loaded)
 	_steps(30)
 	if world.crossings.size() != loaded.crossings.size():
-		return "reloads with %d crossings, not %d" % [world.crossings.size(), loaded.crossings.size()]
+		loaded.crossings.clear()
+		for c in world.crossings:
+			loaded.crossings.append({"over": world.ropes.find(c.top), "under": world.ropes.find(c.bottom()), "at": c.point})
+		loaded.save(ProjectSettings.globalize_path(path))
+		loaded = LevelData.from_file(path)
+		level.apply_level_data(loaded)
+		_steps(30)
+		if world.crossings.size() != loaded.crossings.size():
+			return "reloads with %d crossings, not %d" % [world.crossings.size(), loaded.crossings.size()]
+	if loaded.crossings.size() < 2:
+		return "only %d crossings after reload" % loaded.crossings.size()
 	for pin in world.pins:
 		for slot in level.slots:
 			if pin.position.distance_to(slot.position) < Slot.SNAP_RADIUS:
@@ -280,16 +362,40 @@ func _verify(number: int, path: String) -> String:
 	var names: PackedStringArray = PackedStringArray()
 	for r in loaded.ropes:
 		names.append(r["color"])
-	for step in loaded.solution:
-		var r: Rope = world.ropes[step["rope"]]
-		_drag(r.pin_start if step["end"] == 0 else r.pin_end, step["path"], true)
+	var one_pass: Array[Dictionary] = loaded.solution.duplicate()
+	var passes: int = 0
+	var solved: bool = false
+	while passes < 3 and not solved:
+		passes += 1
+		for step in one_pass:
+			var r: Rope = world.ropes[step["rope"]]
+			_drag(r.pin_start if step["end"] == 0 else r.pin_end, step["path"], true)
+			_settle()
+			_trace("solve rope %d end %d" % [step["rope"], step["end"]], names)
 		_settle()
-		_trace("solve rope %d end %d" % [step["rope"], step["end"]], names)
-	_settle()
-	var solved: bool = level.is_solved()
+		solved = level.is_solved()
+	var left: int = world.crossings.size()
+	if solved and passes > 1:
+		var full: Array[Dictionary] = []
+		for _p in passes:
+			full.append_array(one_pass)
+		loaded.solution = full
+		loaded.save(ProjectSettings.globalize_path(path))
+		# The longer solution must solve from a fresh load too.
+		level.apply_level_data(LevelData.from_file(path))
+		_steps(30)
+		for step in full:
+			var r: Rope = world.ropes[step["rope"]]
+			_drag(r.pin_start if step["end"] == 0 else r.pin_end, step["path"], true)
+			_settle()
+		_settle()
+		solved = level.is_solved()
+		left = world.crossings.size()
 	level.apply_level_data(loaded)
 	_steps(30)
-	return "solves" if solved else "solution leaves %d crossings" % world.crossings.size()
+	if not solved:
+		return "solution leaves %d crossings" % left
+	return "solves" if passes == 1 else "solves (in %d passes)" % passes
 
 
 func _trace(what: String, names: PackedStringArray) -> void:
@@ -303,12 +409,12 @@ func _trace(what: String, names: PackedStringArray) -> void:
 
 func _steps(n: int) -> void:
 	for _i in n:
-		level.world.step(DT)
+		level.step_world(DT)
 
 
 func _settle() -> void:
 	for _i in 600:
-		level.world.step(DT)
+		level.step_world(DT)
 		if level.world.is_settled():
 			return
 
@@ -320,7 +426,7 @@ func _drag(pin: Pin, waypoints: PackedVector2Array, snap: bool) -> void:
 		var start: Vector2 = pin.drag_target
 		for k in FRAMES_PER_WAYPOINT:
 			pin.on_drag(start.lerp(target, float(k + 1) / FRAMES_PER_WAYPOINT))
-			world.step(DT)
+			level.step_world(DT)
 	_steps(20)
 	if snap:
 		level._held_touch = 0

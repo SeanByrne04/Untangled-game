@@ -321,11 +321,11 @@ func build_from_specs(specs: Array[Dictionary], crossing_tops: Array[Dictionary]
 func _physics_process(delta: float) -> void:
 	if paused:
 		return
-	world.step(delta)
-	_snap_self_moving()
+	step_world(delta)
 	if not won and is_solved():
 		won = true
 		Haptics.buzz(Haptics.WIN_MS)
+		Sfx.play("win")
 		_update_hud()
 		if data != null:
 			level_won.emit(level_index, elapsed, stars_for(elapsed, star_times))
@@ -426,6 +426,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				return
 			world.grab(_pending_pin)
 			_pending_pin = null
+			Sfx.play("grab")
 		if world.held_pin != null:
 			world.held_pin.on_drag(drag.position)
 	elif event is InputEventKey:
@@ -455,7 +456,15 @@ func _drop_held() -> void:
 	if pin == null:
 		return
 	world.release()
-	_try_snap(pin)
+	if not _try_snap(pin):
+		Sfx.play("drop")
+
+
+## One simulation step as play runs it: the ropes, then any falling/floating pin that
+## reached a free slot locks in. Tools and tests step through this too.
+func step_world(delta: float) -> void:
+	world.step(delta)
+	_snap_self_moving()
 
 
 ## A pin moving on its own (falling, floating) locks into a free slot it touches, like a
@@ -482,6 +491,7 @@ func _try_snap(pin: Pin) -> bool:
 	pin.slot = best
 	best.occupant = pin
 	Haptics.buzz(Haptics.SNAP_MS)
+	Sfx.play("snap")
 	return true
 
 

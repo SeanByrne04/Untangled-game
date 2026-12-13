@@ -14,6 +14,9 @@ var best_times: Dictionary = {}
 var music_on: bool = true
 var sound_on: bool = true
 var haptics_on: bool = true
+## Debug builds only (roadmap 4.5): every level open, to jump to any level. Ignored in
+## release builds.
+var debug_all_open: bool = false
 
 
 static func load_from(file_path: String = DEFAULT_PATH) -> Progress:
@@ -29,6 +32,7 @@ static func load_from(file_path: String = DEFAULT_PATH) -> Progress:
 	p.music_on = bool(cfg.get_value("settings", "music", true))
 	p.sound_on = bool(cfg.get_value("settings", "sound", true))
 	p.haptics_on = bool(cfg.get_value("settings", "haptics", true))
+	p.debug_all_open = bool(cfg.get_value("debug", "all_open", false))
 	return p
 
 
@@ -41,6 +45,8 @@ func save() -> void:
 	cfg.set_value("settings", "music", music_on)
 	cfg.set_value("settings", "sound", sound_on)
 	cfg.set_value("settings", "haptics", haptics_on)
+	if debug_all_open:
+		cfg.set_value("debug", "all_open", true)
 	var err: Error = cfg.save(path)
 	if err != OK:
 		push_warning("couldn't save progress to %s (error %d)" % [path, err])
@@ -63,6 +69,8 @@ func stars_for(index: int) -> int:
 
 
 func is_unlocked(index: int) -> bool:
+	if debug_all_open and OS.is_debug_build():
+		return true
 	return index == 0 or is_won(index - 1)
 
 

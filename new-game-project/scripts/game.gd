@@ -9,6 +9,7 @@ var progress: Progress
 var level: Level
 var home: HomeScreen
 var settings: SettingsPanel
+var sound: SoundBank
 ## Where progress is saved (tests point this elsewhere before adding the Game to the tree).
 var progress_path: String = Progress.DEFAULT_PATH
 
@@ -16,6 +17,11 @@ var progress_path: String = Progress.DEFAULT_PATH
 func _ready() -> void:
 	progress = Progress.load_from(progress_path)
 	Haptics.enabled = progress.haptics_on
+	sound = SoundBank.new()
+	sound.sound_on = progress.sound_on
+	sound.music_on = progress.music_on
+	add_child(sound)
+	Sfx.bank = sound
 	get_tree().set_quit_on_go_back(false)
 	level = (load(LEVEL_SCENE) as PackedScene).instantiate() as Level
 	level.loop_levels = false
@@ -31,7 +37,15 @@ func _ready() -> void:
 	home.settings_pressed.connect(func() -> void: settings.open(progress))
 	settings = SettingsPanel.new()
 	layer.add_child(settings)
+	settings.closed.connect(func() -> void: home.refresh(Level.level_count(), progress))
+	settings.changed.connect(_apply_settings)
 	show_home()
+
+
+func _apply_settings() -> void:
+	Haptics.enabled = progress.haptics_on
+	sound.sound_on = progress.sound_on
+	sound.music_on = progress.music_on
 
 
 func show_home() -> void:
@@ -71,3 +85,8 @@ func _notification(what: int) -> void:
 		show_home()
 	else:
 		level.set_paused(not level.paused)
+
+
+func _exit_tree() -> void:
+	if Sfx.bank == sound:
+		Sfx.bank = null

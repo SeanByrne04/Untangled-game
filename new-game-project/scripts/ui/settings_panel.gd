@@ -4,6 +4,8 @@ extends Control
 ## (placeholders until ads and the store are in - Phase 7).
 
 signal closed
+## A toggle changed (Game applies it to sound, music and haptics).
+signal changed
 
 const CARD_SIZE: Vector2 = Vector2(580, 760)
 
@@ -34,6 +36,11 @@ func _ready() -> void:
 	var restore: Button = UiStyle.button("Restore purchase", Vector2(card.x + 50, y), Vector2(CARD_SIZE.x - 100, 70), UiStyle.NEUTRAL, UiStyle.TEXT, 28)
 	restore.disabled = true  # Phase 7: Google Play Billing
 	add_child(restore)
+	if OS.is_debug_build():
+		var dbg: Button = UiStyle.button("", Vector2(card.x + 50, card.y + CARD_SIZE.y + 20), Vector2(CARD_SIZE.x - 100, 64), Color("#fff1c2"), UiStyle.TEXT, 26)
+		dbg.pressed.connect(_toggle.bind("debug_all_open"))
+		add_child(dbg)
+		_toggles["debug_all_open"] = dbg
 	var done: Button = UiStyle.button("Done", Vector2(card.x + (CARD_SIZE.x - 240) * 0.5, card.y + CARD_SIZE.y - 110), Vector2(240, 84), UiStyle.PRIMARY, Color.WHITE)
 	done.pressed.connect(close)
 	add_child(done)
@@ -59,6 +66,8 @@ func close() -> void:
 
 func is_on(key: String) -> bool:
 	match key:
+		"debug_all_open":
+			return progress.debug_all_open
 		"music":
 			return progress.music_on
 		"sound":
@@ -75,10 +84,14 @@ func _toggle(key: String) -> void:
 			progress.sound_on = not progress.sound_on
 		"haptics":
 			progress.haptics_on = not progress.haptics_on
+		"debug_all_open":
+			progress.debug_all_open = not progress.debug_all_open
 	Haptics.enabled = progress.haptics_on
 	_refresh()
+	changed.emit()
 
 
 func _refresh() -> void:
 	for key in _toggles:
-		(_toggles[key] as Button).text = "%s: %s" % [key.capitalize(), "On" if is_on(key) else "Off"]
+		var name: String = "Debug: all levels open" if key == "debug_all_open" else key.capitalize()
+		(_toggles[key] as Button).text = "%s: %s" % [name, "On" if is_on(key) else "Off"]

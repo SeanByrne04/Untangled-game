@@ -104,8 +104,16 @@ func _test_level_files() -> void:
 					found = true
 			_check(found, "%s: rope %d over rope %d near %s" % [paths[k].get_file(), c["over"], c["under"], c["at"]])
 		_check(not level.is_solved(), "%s isn't already solved" % paths[k].get_file())
-	# Each level's stored solution, replayed: proves every level is solvable.
+	# Each level's stored solution, replayed: proves the level is solvable. By default only
+	# levels 1-5, every 10th and every milestone (each replay takes a while); pass
+	# -- --all-levels to replay them all.
+	var all: bool = OS.get_cmdline_user_args().has("--all-levels")
+	var replayed: int = 0
 	for k in paths.size():
+		var number: int = k + 1
+		if not all and number > 5 and number % 10 != 0 and number % 15 != 0:
+			continue
+		replayed += 1
 		var data: LevelData = LevelData.from_file(paths[k])
 		if data.solution.is_empty():
 			_check(false, "%s has a solution to replay" % paths[k].get_file())
@@ -118,10 +126,10 @@ func _test_level_files() -> void:
 			for p: Vector2 in step["path"]:
 				waypoints.append(p)
 			_drag(rope.pin_start if step["end"] == 0 else rope.pin_end, waypoints)
-			for _i in 120:
+			for _i in 600:
 				if level.world.is_settled():
 					break
-				level.world.step(DT)
+				level.step_world(DT)
 		_steps(240)
 		var loose: PackedStringArray = PackedStringArray()
 		for pin in level.world.pins:
@@ -144,7 +152,7 @@ func _check(cond: bool, msg: String) -> void:
 
 func _steps(n: int) -> void:
 	for _i in n:
-		level.world.step(DT)
+		level.step_world(DT)
 
 
 func _load(specs: Array[Dictionary]) -> void:
@@ -178,7 +186,7 @@ func _drag(pin: Pin, waypoints: Array[Vector2]) -> float:
 		var start: Vector2 = pin.drag_target
 		for k in 30:
 			pin.on_drag(start.lerp(target, float(k + 1) / 30.0))
-			world.step(DT)
+			level.step_world(DT)
 			worst = maxf(worst, _max_stretch())
 	_steps(20)
 	level._held_touch = 0
@@ -645,8 +653,8 @@ func _test_weight_pin() -> void:
 	var w: WeightPin = world.ropes[0].pin_start as WeightPin
 	_check(w != null, "a level's \"weight\" pin is a WeightPin")
 	_steps(240)
-	_check(w.position.y > world.bounds.end.y - Pin.RADIUS - 3.0 and w.state == WeightPin.State.LANDED,
-		"with nothing below it falls to the bottom edge (y %.0f)" % w.position.y)
+	_check((w.position.y > world.bounds.end.y - Pin.RADIUS - 3.0 and w.state == WeightPin.State.LANDED) or (w.slot != null and w.slot.position.y > 900.0),
+		"with no rope below it falls to the bottom edge, or into a slot on the way (y %.0f)" % w.position.y)
 	# 2. Held, it doesn't fall; released above a rope, it lands on it and pulls it down a little.
 	_load([
 		{"color": RED, "path": PackedVector2Array([Vector2(120, 700), Vector2(600, 700)]), "length": 520.0, "height": 1.0},
@@ -705,7 +713,8 @@ func _test_balloon_pin() -> void:
 	var b: BalloonPin = world.ropes[0].pin_end as BalloonPin
 	_check(b != null, "a level's \"balloon\" pin is a BalloonPin")
 	_steps(360)
-	_check(b.position.y < world.bounds.position.y + Pin.RADIUS + 3.0, "with nothing above it floats to the top edge (y %.0f)" % b.position.y)
+	_check(b.position.y < world.bounds.position.y + Pin.RADIUS + 3.0 or (b.slot != null and b.slot.position.y < 300.0),
+		"with no rope above it floats to the top edge, or into a slot on the way (y %.0f)" % b.position.y)
 	# A rope above stops it, without pushing the rope.
 	_load([
 		{"color": RED, "path": PackedVector2Array([Vector2(120, 400), Vector2(600, 400)]), "length": 520.0, "height": 1.0},
@@ -844,6 +853,14 @@ func _test_game_shell() -> void:
 	game.settings._toggle("haptics")
 	_check(not Haptics.enabled and not game.progress.haptics_on, "the haptics toggle turns haptics off")
 	game.settings._toggle("haptics")
+	game.sound._started = true
+	game.settings._toggle("music")
+	_check(not game.sound.music_on and not game.sound._music.playing, "the music toggle stops the music")
+	game.settings._toggle("music")
+	game.settings._toggle("debug_all_open")
+	_check(game.home.path.tap(Level.level_count() - 1), "debug builds: 'all levels open' lets any level be played")
+	game.settings._toggle("debug_all_open")
+	game.show_home()
 	game.settings.close()
 	_check(Haptics.enabled and Progress.load_from(path).haptics_on, "and back on, saved")
 	game.queue_free()
