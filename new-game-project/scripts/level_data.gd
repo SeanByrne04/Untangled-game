@@ -29,6 +29,8 @@ var difficulty: int = 0
 var star_times: Array[float] = []
 ## Each: {color: String, at: Vector2} - anywhere on the board.
 var slots: Array[Dictionary] = []
+## Fixed studs (FixedPin) ropes wrap around.
+var anchors: PackedVector2Array = PackedVector2Array()
 ## Each: {color: String, path: PackedVector2Array, length: float (<= 0 = auto), pins: PackedStringArray,
 ## type: String ("normal" or "elastic")}
 var ropes: Array[Dictionary] = []
@@ -88,6 +90,15 @@ static func from_dict(d: Dictionary) -> LevelData:
 			if (other["at"] as Vector2).distance_to(pos) < SLOT_GAP:
 				level.errors.append("slots at %s and %s overlap" % [other["at"], pos])
 		level.slots.append({"color": name, "at": pos})
+
+	for a in d.get("anchors", []):
+		var at: Vector2 = Vector2(float(a[0]), float(a[1]))
+		if not SLOT_AREA.has_point(at):
+			level.errors.append("anchor at %s is off the board" % at)
+		for sl in level.slots:
+			if (sl["at"] as Vector2).distance_to(at) < SLOT_GAP:
+				level.errors.append("anchor at %s overlaps a slot" % at)
+		level.anchors.append(at)
 
 	var rope_list: Array = d.get("ropes", [])
 	if rope_list.is_empty():
@@ -194,7 +205,7 @@ func to_dict() -> Dictionary:
 		for p: Vector2 in step["path"]:
 			path.append([snappedf(p.x, 0.1), snappedf(p.y, 0.1)])
 		steps.append({"rope": step["rope"], "end": "start" if step["end"] == 0 else "end", "path": path})
-	return {
+	var out: Dictionary = {
 		"version": FORMAT_VERSION,
 		"id": id,
 		"seed": seed,
@@ -207,6 +218,12 @@ func to_dict() -> Dictionary:
 		"crossings": cross_list,
 		"solution": steps,
 	}
+	if not anchors.is_empty():
+		var studs: Array = []
+		for a in anchors:
+			studs.append([snappedf(a.x, 0.1), snappedf(a.y, 0.1)])
+		out["anchors"] = studs
+	return out
 
 
 func save(path: String) -> Error:

@@ -52,6 +52,7 @@ func _run() -> void:
 	_test_balloon_pin()
 	_test_sticky_pin()
 	_test_elastic_rope()
+	_test_anchor()
 	_test_playtest_log()
 	_test_progress()
 	_test_game_shell()
@@ -805,6 +806,37 @@ func _test_elastic_rope() -> void:
 	_steps(60)
 	_check(world.stretch_of(world.ropes[0]) < 1.05, "a normal rope still doesn't stretch (%.2fx)" % world.stretch_of(world.ropes[0]))
 	world.release()
+
+
+func _test_anchor() -> void:
+	print("Fixed anchor pin")
+	var stud: Vector2 = Vector2(360, 700)
+	var path: PackedVector2Array = PackedVector2Array([Vector2(150, 600), Vector2(360, 420), Vector2(570, 600)])
+	level.build_from_specs([{"color": RED, "path": path, "height": 1.0}], [], PackedVector2Array([stud]))
+	var world: RopeWorld = level.world
+	_steps(60)
+	var a: Pin = world.ropes[0].pin_start
+	var b: Pin = world.ropes[0].pin_end
+	_drag(a, [Vector2(150, 820)])
+	_drag(b, [Vector2(570, 820)])
+	var closest: float = INF
+	var mid_y: float = 0.0
+	for p in world.ropes[0].points:
+		closest = minf(closest, p.distance_to(stud))
+		if absf(p.x - stud.x) < 8.0:
+			mid_y = p.y
+	_check(mid_y < stud.y and closest > Pin.RADIUS + world.ropes[0].thickness * 0.5 - 4.0,
+		"a rope dragged down over an anchor wraps round it (rope y %.0f, closest %.0f)" % [mid_y, closest])
+	_check(world.anchors.size() == 1 and world.anchors[0].position == stud and not world.anchors[0].can_grab(), "the anchor never moves and can't be grabbed")
+	_drag(a, [stud])
+	_check(a.position.distance_to(stud) >= Pin.RADIUS * 2.0 - 1.0, "a dragged pin can't sit on an anchor")
+	level.reset_level()
+	_check(level.world.anchors.size() == 1, "Reset keeps the anchors")
+	var d: Dictionary = {"version": 2, "star_times": [30, 60], "anchors": [[360, 700]],
+		"slots": [{"color": "red", "at": [200, 200]}, {"color": "red", "at": [500, 200]}],
+		"ropes": [{"color": "red", "path": [[200, 400], [500, 400]]}]}
+	var data: LevelData = LevelData.from_dict(d)
+	_check(data.is_valid() and LevelData.from_dict(data.to_dict()).anchors == data.anchors, "level files keep anchors")
 
 
 func _test_playtest_log() -> void:

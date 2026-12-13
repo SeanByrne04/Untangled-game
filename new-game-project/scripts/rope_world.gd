@@ -77,6 +77,10 @@ const HOOK_TURN_DOT: float = -0.3
 
 var ropes: Array[Rope] = []
 var pins: Array[Pin] = []
+## Fixed studs no rope owns (FixedPin): solid to ropes and to moving pins.
+var anchors: Array[Pin] = []
+## Pins and anchors, as indexed by _pin_cand.
+var _solid: Array[Pin] = []
 var crossings: Array[Crossing] = []
 ## Slack loops sliding out under a rope after a threaded pull (see UnderPass).
 var under_passes: Array[UnderPass] = []
@@ -165,6 +169,9 @@ func _ready() -> void:
 func clear() -> void:
 	for pin in pins:
 		pin.queue_free()
+	for anchor in anchors:
+		anchor.queue_free()
+	anchors.clear()
 	ropes.clear()
 	pins.clear()
 	crossings.clear()
@@ -217,6 +224,13 @@ func add_rope(rope: Rope, start_pin: Pin, end_pin: Pin) -> void:
 		_seg_len.append(rope.segment_length)
 	_rope_awake.append(1)
 	_rope_quiet.append(0)
+	wake()
+
+
+func add_anchor(anchor: Pin) -> void:
+	anchors.append(anchor)
+	add_child(anchor)
+	anchor.z_index = RopeRenderer.Z_TOP
 	wake()
 
 
@@ -441,7 +455,7 @@ func _substep(damping: float) -> void:
 
 
 ## Where a moving pin goes this substep: eased toward `goal`, at most MAX_PIN_STEP,
-## never farther from its other pin than the rope is long, and inside the board.
+## never farther from its other pin than the rope is long, outside anchors, inside the board.
 func _pin_target(pin: Pin, goal: Vector2) -> Vector2:
 	# A finger is eased toward; a self-moving pin already asks for one small step, so it goes there.
 	var follow: float = PIN_FOLLOW if pin == held_pin or pin == gliding_pin else 1.0
@@ -452,6 +466,10 @@ func _pin_target(pin: Pin, goal: Vector2) -> Vector2:
 	var off: Vector2 = target - anchor
 	if off.length() > reach:
 		target = anchor + off.normalized() * reach
+	for stud in anchors:
+		var away: Vector2 = target - stud.position
+		if away.length() < Pin.RADIUS * 2.0:
+			target = stud.position + away.normalized() * Pin.RADIUS * 2.0
 	return _clamp_point(target, 0.0)
 
 
@@ -602,6 +620,9 @@ func clearance(pin: Pin, dir: Vector2, max_dist: float) -> float:
 ## True if a pin centred at `c` would touch any other rope (see clearance()). Its own rope
 ## never stops it: that is dragged or pushed along instead.
 func _pin_touches_rope_at(pin: Pin, c: Vector2) -> bool:
+	for stud in anchors:
+		if stud.position.distance_to(c) < Pin.RADIUS * 2.0:
+			return true
 	for rope in ropes:
 		if rope == pin.rope:
 			continue
@@ -939,20 +960,27 @@ func _build_candidates() -> void:
 ## out the end of the pin's own rope.
 func _build_pin_candidates() -> void:
 	_pin_cand.resize(0)
-	for k in pins.size():
-		var pin: Pin = pins[k]
+	_solid = pins + anchors
+	for k in _solid.size():
+		var pin: Pin = _solid[k]
 		if _pin_is_moving(pin):
 			continue
+		# A rope pin ignores the few segments at its own end; an anchor has none.
+		var own_rope: int = -1
+		var own_end: int = 0
+		var skip: int = 0
 		var own: Rope = pin.rope
-		var own_end: int = own.first + (0 if own.end_index_of(pin) == 0 else own.segment_count() - 1)
-		var skip: int = ceili((Pin.RADIUS + own.thickness * 0.5 + COLLISION_MARGIN) / own.segment_length) + 1
+		if own != null:
+			own_rope = _rope_of[own.first]
+			own_end = own.first + (0 if own.end_index_of(pin) == 0 else own.segment_count() - 1)
+			skip = ceili((Pin.RADIUS + own.thickness * 0.5 + COLLISION_MARGIN) / own.segment_length) + 1
 		var c: Vector2 = pin.position
 		var pad: float = Pin.RADIUS + COLLISION_MARGIN + FRAME_SLACK
 		for i in _chunk_from.size():
 			if not _chunk_box[i].grow(pad).has_point(c):
 				continue
 			for q in range(_chunk_from[i], _chunk_to[i]):
-				if not (_rope_of[q] == _rope_of[own.first] and absi(q - own_end) <= skip):
+				if not (_rope_of[q] == own_rope and absi(q - own_end) <= skip):
 					var reach: float = pad + _half_extent[q]
 					if c.distance_squared_to(_mid[q]) <= reach * reach:
 						_pin_cand.append(k)
@@ -1052,7 +1080,7 @@ func _prune_tunnels() -> void:
 func _solve_pin_collisions() -> void:
 	var k: int = 0
 	while k < _pin_cand.size():
-		var c: Vector2 = pins[_pin_cand[k]].position
+		var c: Vector2 = _solid[_pin_cand[k]].position
 		var p: int = _pin_cand[k + 1]
 		k += 2
 		if _height[p] >= Rope.LIFT_HEIGHT or _height[p + 1] >= Rope.LIFT_HEIGHT:

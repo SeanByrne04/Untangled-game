@@ -40,6 +40,7 @@ One JSON file per level in `new-game-project/levels/`, named `level_NNN.json` (`
 | `ropes[].pins` | Pin type at each end, start first: `standard`, `weight`, `balloon` or `sticky` (see the pin-types skill). |
 | `ropes[].type` | Optional rope type: `normal` (default) or `elastic`. |
 | `ropes[].path` | Starting shape, start pin first, in board pixels (720 x 1280 portrait). Scaled about its centre to the rope's length. |
+| `anchors[]` | Optional fixed studs `[[x, y], ...]`: they never move and ropes wrap around them. Inside the slot area, at least 80 px from any slot. |
 | `crossings[]` | Starting over/under: rope `over` lies on top of rope `under` at the crossing nearest `at`. Crossings not listed default to the later rope (higher index) on top. |
 | `solution[]` | Optional known solution, replayed by the smoke test to prove the level is solvable (never shown to players). Each step `{"rope": i, "end": "start"\|"end", "path": [[x, y], ...]}` drags that rope's pin through the points, then lets go (it snaps into a slot it touches). |
 

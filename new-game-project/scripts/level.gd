@@ -67,6 +67,7 @@ var resets: int = 0
 var _slot_layer: Node2D
 var _specs: Array[Dictionary] = []
 var _crossing_tops: Array[Dictionary] = []
+var _anchors: PackedVector2Array = PackedVector2Array()
 var _level_label: Label
 var _stress: bool = false
 var _held_touch: int = -1
@@ -243,7 +244,7 @@ func apply_level_data(level_data: LevelData) -> void:
 			"elastic": r["type"] == "elastic",
 			"height": 1.0,
 		})
-	build_from_specs(specs, level_data.crossings)
+	build_from_specs(specs, level_data.crossings, level_data.anchors)
 	data = level_data
 	star_times = level_data.star_times.duplicate()
 	_level_label.text = "Level %d" % (level_index + 1)
@@ -283,7 +284,7 @@ func toggle_stress_layout() -> void:
 
 ## (Re)builds the current layout (Reset).
 func build_level() -> void:
-	build_from_specs(_specs, _crossing_tops)
+	build_from_specs(_specs, _crossing_tops, _anchors)
 
 
 ## Reset button / pause Restart: logs the abandoned attempt (debug builds) and restarts.
@@ -306,7 +307,9 @@ func log_leave() -> void:
 ## starting over/under at each crossing (ties: the later rope is on top), then
 ## `crossing_tops` ({over, under, at} - rope indices and a point) overrides the crossing of
 ## those two ropes nearest `at`. After that the crossing list is the truth.
-func build_from_specs(specs: Array[Dictionary], crossing_tops: Array[Dictionary] = []) -> void:
+func build_from_specs(specs: Array[Dictionary], crossing_tops: Array[Dictionary] = [],
+		anchors: PackedVector2Array = PackedVector2Array()) -> void:
+	_anchors = anchors
 	_specs = specs
 	_crossing_tops = crossing_tops
 	data = null
@@ -347,6 +350,10 @@ func build_from_specs(specs: Array[Dictionary], crossing_tops: Array[Dictionary]
 			rope.thickness = ELASTIC_THICKNESS
 		var pins: PackedStringArray = spec.get("pins", PackedStringArray(["standard", "standard"]))
 		world.add_rope(rope, make_pin(pins[0]), make_pin(pins[1]))
+	for at in anchors:
+		var stud: FixedPin = FixedPin.new()
+		stud.position = at
+		world.add_anchor(stud)
 	world.detect_initial_crossings()
 	for c in crossing_tops:
 		var over: Rope = world.ropes[c["over"]]
