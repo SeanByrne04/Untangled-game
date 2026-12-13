@@ -248,12 +248,13 @@ func _scramble(number: int, recipe: Dictionary, seed: int) -> LevelData:
 			for sl in slot_list:
 				if (sl["at"] as Vector2).distance_to(t) < Slot.SNAP_RADIUS + 20.0:
 					on_slot = true
-			if not on_slot:
+			var spread: float = INF
+			for other_pin in world.pins:
+				if other_pin != pin:
+					spread = minf(spread, other_pin.position.distance_to(t))
+			# A margin over MIN_PIN_GAP: pins can drift a little after the drop.
+			if not on_slot and spread >= MIN_PIN_GAP + 20.0:
 				found += 1
-				var spread: float = INF
-				for other_pin in world.pins:
-					if other_pin != pin:
-						spread = minf(spread, other_pin.position.distance_to(t))
 				var score: float = -minf(spread, 220.0)
 				if goal >= 0:
 					score += absf(float(_line_crossings(world, rope, from, t)) - share) * 120.0

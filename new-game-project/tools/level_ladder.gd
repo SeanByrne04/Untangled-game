@@ -164,11 +164,14 @@ static func _try_layout(p: Dictionary, rng: RandomNumberGenerator) -> Dictionary
 	var long_count: int = kinds.count("long")
 	var lane: int = 0
 	var gap: float = ROUTE_GAP if count <= 4 else (ROUTE_GAP - 20.0 if count == 5 else ROUTE_GAP - 35.0)
+	if kinds.has("edge"):
+		gap = ROUTE_GAP - 35.0
+	var lanes: Vector2 = X_RANGE
 	for kind in kinds:
 		var placed: bool = false
 		var lane_x: float = -1.0
 		if kind == "long":
-			lane_x = X_RANGE.x + (float(lane) + 0.5) * (X_RANGE.y - X_RANGE.x) / float(long_count)
+			lane_x = lanes.x + (float(lane) + 0.5) * (lanes.y - lanes.x) / float(long_count)
 			lane += 1
 		for _try in 400:
 			var r: PackedVector2Array = _random_route(kind, rng)
@@ -176,6 +179,12 @@ static func _try_layout(p: Dictionary, rng: RandomNumberGenerator) -> Dictionary
 				var x1: float = lane_x + rng.randf_range(-22.0, 22.0)
 				r = PackedVector2Array([Vector2(x1, r[0].y), Vector2(clampf(x1 + rng.randf_range(-40.0, 40.0), X_RANGE.x, X_RANGE.y), r[1].y)])
 			if _fits(r, routes, gap):
+				if kind == "edge":
+					# The edge rope takes one side; the long ropes share what's left.
+					if r[1].x < r[0].x:
+						lanes.x = r[0].x + 40.0
+					else:
+						lanes.y = r[0].x - 40.0
 				routes.append(r)
 				placed = true
 				break
@@ -237,8 +246,8 @@ static func _random_route(kind: String, rng: RandomNumberGenerator) -> PackedVec
 			var left: bool = rng.randf() < 0.5
 			var ex: float = 70.0 if left else 650.0
 			var inward: float = 1.0 if left else -1.0
-			return PackedVector2Array([Vector2(ex + inward * rng.randf_range(150.0, 220.0), top), Vector2(ex, top + 130.0),
-				Vector2(ex, bottom - 130.0), Vector2(ex + inward * rng.randf_range(150.0, 220.0), bottom)])
+			return PackedVector2Array([Vector2(ex + inward * rng.randf_range(90.0, 120.0), top), Vector2(ex, top + 130.0),
+				Vector2(ex, bottom - 130.0), Vector2(ex + inward * rng.randf_range(90.0, 120.0), bottom)])
 		_:
 			var x1: float = rng.randf_range(X_RANGE.x, X_RANGE.y)
 			var x2: float = clampf(x1 + rng.randf_range(-160.0, 160.0), X_RANGE.x, X_RANGE.y)
