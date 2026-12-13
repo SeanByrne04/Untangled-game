@@ -19,7 +19,9 @@ var _play: Button
 
 
 func _ready() -> void:
-	size = Level.VIEW_SIZE
+	# The whole visible screen: taller phones get a longer level path.
+	var view: Vector2 = Vector2(Level.VIEW_SIZE.x, maxf(Level.VIEW_SIZE.y, get_viewport_rect().size.y))
+	size = view
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var w: float = Level.VIEW_SIZE.x
 	add_child(UiStyle.label("Rope Untangle", Vector2(0, 18), Vector2(w, 64), 50))
@@ -30,10 +32,10 @@ func _ready() -> void:
 	add_child(gear)
 	path = LevelPath.new()
 	path.position = Vector2(0, TOP_BAR)
-	path.size = Vector2(w, Level.VIEW_SIZE.y - TOP_BAR - PLAY_BAR - Level.BANNER_RESERVE)
+	path.size = Vector2(w, view.y - TOP_BAR - PLAY_BAR - Level.BANNER_RESERVE)
 	path.level_chosen.connect(func(i: int) -> void: level_chosen.emit(i))
 	add_child(path)
-	_play = UiStyle.button("Play", Vector2(110, Level.VIEW_SIZE.y - Level.BANNER_RESERVE - PLAY_BAR + 22),
+	_play = UiStyle.button("Play", Vector2(110, view.y - Level.BANNER_RESERVE - PLAY_BAR + 22),
 		Vector2(w - 220, 96), UiStyle.PRIMARY, Color.WHITE, 40)
 	_play.pressed.connect(func() -> void: level_chosen.emit(progress.next_unplayed(level_count)))
 	add_child(_play)

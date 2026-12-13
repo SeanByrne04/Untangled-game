@@ -19,7 +19,7 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	size = Level.VIEW_SIZE
+	size = Vector2(Level.VIEW_SIZE.x, maxf(Level.VIEW_SIZE.y, get_viewport_rect().size.y))
 	var card: Vector2 = (size - CARD_SIZE) * 0.5
 	add_child(UiStyle.label("Settings", card + Vector2(0, 30), Vector2(CARD_SIZE.x, 60), 46))
 	var y: float = card.y + 120.0

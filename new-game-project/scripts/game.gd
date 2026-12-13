@@ -15,6 +15,9 @@ var progress_path: String = Progress.DEFAULT_PATH
 
 
 func _ready() -> void:
+	# Taller phones show more than the 720x1280 layout (stretch aspect keep_width): the
+	# extra space is plain board colour.
+	RenderingServer.set_default_clear_color(UiStyle.BOARD)
 	progress = Progress.load_from(progress_path)
 	Haptics.enabled = progress.haptics_on
 	sound = SoundBank.new()

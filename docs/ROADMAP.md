@@ -76,6 +76,7 @@ Rules for working through this file are in CLAUDE.md ("Workflow"). In short: go 
 - [x] 5.6 Pause menu with optional "How to play" (never opens by itself).
   - Resume / Restart / How to play / Levels; the timer stops while paused. Android Back pauses, or quits from the home screen.
 - [ ] 5.7 Flat minimal default style polish (colours, fonts, spacing), portrait layouts on several aspect ratios.
+  - Started: shared `UiStyle`; taller phones (e.g. 19.5:9) centre the board with the banner strip at the very bottom, and the home path uses the extra height. Wider/shorter screens (tablets) still letterbox. Not ticked: fonts and a proper look pass still to do.
 - **GATE 5** - Sean plays a full session from the home screen on his phone.
 
 ## Phase 6 - Cosmetics

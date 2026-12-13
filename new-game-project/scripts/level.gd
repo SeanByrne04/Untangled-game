@@ -53,6 +53,9 @@ var timer_started: bool = false
 var won: bool = false
 ## Pause menu open: the board and timer stop and touches are ignored.
 var paused: bool = false
+## On phones taller than 720x1280 the board is moved down by half the extra height
+## (centred between the HUD and the banner strip, which stays at the very bottom).
+var board_offset: float = 0.0
 ## Next after the last level goes back to level 1 (true) or asks for the home screen.
 var loop_levels: bool = true
 
@@ -73,6 +76,8 @@ var _hud: CanvasLayer
 
 
 func _ready() -> void:
+	board_offset = maxf(get_viewport_rect().size.y - VIEW_SIZE.y, 0.0) * 0.5
+	position.y = board_offset
 	_slot_layer = Node2D.new()
 	add_child(_slot_layer)
 	world = RopeWorld.new()
@@ -87,9 +92,10 @@ func _ready() -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, VIEW_SIZE), BOARD)
-	# Banner reserve (empty in Phase 1) so the play area is laid out as it will ship.
-	draw_rect(Rect2(0.0, VIEW_SIZE.y - BANNER_RESERVE, VIEW_SIZE.x, BANNER_RESERVE), Color(0, 0, 0, 0.04))
+	var screen_h: float = VIEW_SIZE.y + board_offset * 2.0
+	draw_rect(Rect2(0.0, -board_offset, VIEW_SIZE.x, screen_h), BOARD)
+	# Banner reserve (empty until Phase 7) at the very bottom of the screen.
+	draw_rect(Rect2(0.0, screen_h - board_offset - BANNER_RESERVE, VIEW_SIZE.x, BANNER_RESERVE), Color(0, 0, 0, 0.04))
 
 
 ## Replaces the board's slots. Each: {color: Color, at: Vector2}.
@@ -403,12 +409,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				overlay.toggle()  # undo the 3-finger toggle that fired a moment ago
 				toggle_stress_layout()
 			if _held_touch < 0 and not won and not paused:
-				var pin: Pin = _pin_at(touch.position)
+				var pin: Pin = _pin_at(_board_pos(touch.position))
 				if pin != null:
 					# Not grabbed yet: a tap must change nothing.
 					_held_touch = touch.index
 					_pending_pin = pin
-					_pending_start = touch.position
+					_pending_start = _board_pos(touch.position)
 		else:
 			_active_touches.erase(touch.index)
 			if touch.index == _held_touch:
@@ -422,19 +428,24 @@ func _unhandled_input(event: InputEvent) -> void:
 		if drag.index != _held_touch:
 			return
 		if world.held_pin == null and _pending_pin != null:
-			if drag.position.distance_to(_pending_start) < DRAG_THRESHOLD:
+			if _board_pos(drag.position).distance_to(_pending_start) < DRAG_THRESHOLD:
 				return
 			world.grab(_pending_pin)
 			_pending_pin = null
 			Sfx.play("grab")
 		if world.held_pin != null:
-			world.held_pin.on_drag(drag.position)
+			world.held_pin.on_drag(_board_pos(drag.position))
 	elif event is InputEventKey:
 		var key: InputEventKey = event
 		if key.pressed and not key.echo and key.keycode == KEY_F3 and OS.is_debug_build():
 			overlay.toggle()
 		elif key.pressed and not key.echo and key.keycode == KEY_F4 and OS.is_debug_build():
 			toggle_stress_layout()
+
+
+## A screen position in board coordinates.
+func _board_pos(screen: Vector2) -> Vector2:
+	return screen - Vector2(0.0, board_offset)
 
 
 func _pin_at(pos: Vector2) -> Pin:

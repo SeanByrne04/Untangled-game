@@ -20,7 +20,7 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	size = Level.VIEW_SIZE
+	size = Vector2(Level.VIEW_SIZE.x, maxf(Level.VIEW_SIZE.y, get_viewport_rect().size.y))
 	var card: Vector2 = (size - CARD_SIZE) * 0.5
 	var bw: float = CARD_SIZE.x - 120.0
 	_menu.append(UiStyle.label("Paused", card + Vector2(0, 30), Vector2(CARD_SIZE.x, 60), 46))

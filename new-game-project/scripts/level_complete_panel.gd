@@ -26,7 +26,7 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	var view: Vector2 = Level.VIEW_SIZE
+	var view: Vector2 = Vector2(Level.VIEW_SIZE.x, maxf(Level.VIEW_SIZE.y, get_viewport_rect().size.y))
 	size = view
 	var card_pos: Vector2 = (view - CARD_SIZE) * 0.5
 	_title = _label(card_pos + Vector2(0, 50), 52)
