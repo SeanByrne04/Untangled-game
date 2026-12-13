@@ -53,6 +53,8 @@ func _run() -> void:
 	_test_elastic_rope()
 	_test_progress()
 	_test_game_shell()
+	_test_cosmetics()
+	_test_ads()
 
 
 # --- Helpers ---------------------------------------------------------------
@@ -863,9 +865,84 @@ func _test_game_shell() -> void:
 	game.show_home()
 	game.settings.close()
 	_check(Haptics.enabled and Progress.load_from(path).haptics_on, "and back on, saved")
-	game.queue_free()
+	root.remove_child(game)
+	game.free()
 	level.set_active(true)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+func _test_cosmetics() -> void:
+	print("Cosmetics")
+	var p: Progress = Progress.load_from("user://smoke_cosmetics.cfg")
+	_check(Cosmetics.is_owned("board_clean", p) and not Cosmetics.is_owned("board_paper", p) and not Cosmetics.is_owned("board_neon", p),
+		"free looks are owned; milestone and ad looks aren't yet")
+	_check(Cosmetics.unlock_hint("board_paper", p) == "Win level 15" and Cosmetics.unlock_hint("board_neon", p) == "Watch an ad", "locked looks say how to get them")
+	p.equipped["board"] = "board_paper"
+	_check(Cosmetics.equipped("board", p) == "board_clean", "a look that isn't owned can't be in use")
+	p.record_win(14, 60.0, 2)
+	_check(Cosmetics.equipped("board", p) == "board_paper", "winning level 15 unlocks the Paper board")
+	Look.apply(p)
+	_check(Look.board == Look.BOARDS["board_paper"]["bg"] and Look.paper_grain, "Look follows the equipped board")
+	Look.reset()
+	for it in Cosmetics.ITEMS:
+		_check(it["unlock"] == "free" or it["unlock"] == "ad" or (it["unlock"] as String).begins_with("level:"), "%s unlocks by level, for free or by a (cosmetic-only) ad" % it["id"])
+
+
+func _test_ads() -> void:
+	print("Ads (fake provider)")
+	var ads: Node = root.get_node_or_null("AdManager")
+	var store: Node = root.get_node_or_null("Store")
+	_check(ads != null and store != null, "AdManager and Store autoloads are running")
+	if ads == null or store == null:
+		return
+	store.save_path = "user://smoke_store.cfg"
+	store.debug_reset()
+	ads.provider.instant = true
+	ads._wins = 0
+	ads._last_shown = 0.0
+	ads._due = false
+	ads.now_override = 30.0
+	ads.on_level_won(1, false)
+	ads.on_level_won(2, false)
+	ads.on_level_won(3, false)
+	_check(not ads.is_interstitial_due(), "no interstitial in the first %d seconds of a session" % int(ads.min_seconds))
+	ads.now_override = 400.0
+	ads.on_level_won(4, false)
+	_check(ads.is_interstitial_due(), "one is due after %d wins and %d s" % [ads.wins_between, int(ads.min_seconds)])
+	_check(ads.show_due_interstitial() and not ads.is_interstitial_due(), "it shows when the player leaves the win card, once")
+	ads.now_override = 600.0
+	ads.on_level_won(5, false)
+	ads.on_level_won(6, false)
+	_check(not ads.is_interstitial_due(), "not again before %d more wins" % ads.wins_between)
+	ads.on_level_won(15, true)
+	_check(not ads.is_interstitial_due(), "never on a milestone level")
+	ads.now_override = 450.0
+	ads.on_level_won(16, false)
+	_check(not ads.is_interstitial_due(), "never within %d s of the last one" % int(ads.min_seconds))
+	ads.set_banner_visible(true)
+	_check(ads.is_banner_visible(), "the banner shows")
+	store.buy_remove_ads()
+	_check(store.ads_removed and not ads.is_banner_visible(), "Remove Ads hides the banner")
+	ads.now_override = 2000.0
+	for k in 4:
+		ads.on_level_won(20 + k, false)
+	_check(not ads.is_interstitial_due(), "and stops interstitials")
+	var granted: Array[String] = []
+	var on_grant: Callable = func(id: String) -> void: granted.append(id)
+	ads.cosmetic_reward_granted.connect(on_grant)
+	ads._pending_cosmetic = "board_neon"
+	ads.provider.rewarded_finished.emit(true)
+	ads._pending_cosmetic = "pin_gem"
+	ads.provider.rewarded_finished.emit(false)
+	_check(granted.size() == 1 and granted[0] == "board_neon", "rewarded ads still work with ads removed; closing early gives nothing")
+	ads.cosmetic_reward_granted.disconnect(on_grant)
+	store.debug_reset()
+	ads.set_banner_visible(false)
+	ads.now_override = -1.0
+	ads.provider.instant = false
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://smoke_store.cfg"))
+	store.save_path = store.SAVE_PATH
+	store.load_state()
 
 
 ## Lowest (largest y) point of `rope` within 40 px of x.

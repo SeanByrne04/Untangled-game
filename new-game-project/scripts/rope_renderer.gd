@@ -9,13 +9,11 @@ extends Node2D
 ## Curve points per rope segment.
 const SUBDIVISIONS: int = 3
 const OUTLINE_EXTRA: float = 5.0
-const OUTLINE_DARKEN: float = 0.4
 ## Knot-diagram gap: where a rope is patched on top, a band this wide (px, each side) in the
 ## board colour is drawn under it, so the rope underneath shows a clear break.
 const GAP: float = 5.0
 ## Elastic ropes: a stripe every this many rope points.
 const STRIPE_EVERY: int = 3
-const GAP_COLOR: Color = Color("#f6f5f2")
 const SHADOW_OFFSET: Vector2 = Vector2(6, 10)
 const SHADOW_COLOR: Color = Color(0, 0, 0, 0.18)
 const Z_PATCH: int = 100
@@ -133,7 +131,7 @@ func _patch_range(rope: Rope, from: int, to: int, z: int) -> void:
 	var curve: PackedVector2Array = _curves[world.ropes.find(rope)]
 	var outline_pts: PackedVector2Array = _slice(curve, maxi(from, 0), mini(to, last))
 	var fill_pts: PackedVector2Array = _slice(curve, maxi(from - 1, 0), mini(to + 1, last))
-	_set_line(_take(), outline_pts, rope.thickness + OUTLINE_EXTRA + 2.0 * GAP, GAP_COLOR, z - 1, false)
+	_set_line(_take(), outline_pts, rope.thickness + OUTLINE_EXTRA + 2.0 * GAP, Look.board, z - 1, false)
 	_set_line(_take(), outline_pts, rope.thickness + OUTLINE_EXTRA, _outline(rope), z, false)
 	_set_line(_take(), fill_pts, rope.thickness, rope.color, z + 1, true)
 
@@ -165,7 +163,7 @@ func _draw_lifted(rope: Rope, from: int, to: int, under: bool) -> void:
 
 
 func _outline(rope: Rope) -> Color:
-	return rope.color.darkened(OUTLINE_DARKEN)
+	return Look.outline(rope.color)
 
 
 ## Catmull-Rom through all points (end tangents clamped), SUBDIVISIONS points per segment.

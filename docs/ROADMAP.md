@@ -80,19 +80,27 @@ Rules for working through this file are in CLAUDE.md ("Workflow"). In short: go 
 - **GATE 5** - Sean plays a full session from the home screen on his phone.
 
 ## Phase 6 - Cosmetics
-- [ ] 6.1 Cosmetics system: rope styles, pin skins, board themes, win effects; equip screen.
-- [ ] 6.2 Board themes: paper/craft, neon, soft pastel.
-- [ ] 6.3 Unlocks: some free at milestones, some via rewarded ad (use FakeAdProvider for now).
+- [x] 6.1 Cosmetics system: rope styles, pin skins, board themes, win effects; equip screen.
+  - `Cosmetics` catalogue, `Look` (what the renderer/pins/board read), Looks screen from the home page. Special pins keep their own look so their behaviour stays readable.
+- [x] 6.2 Board themes: paper/craft, neon, soft pastel.
+  - Plus rope styles Classic/Soft/Glow, pin skins Classic/Ring/Gem, win effects Confetti/Star burst/None.
+- [x] 6.3 Unlocks: some free at milestones, some via rewarded ad (use FakeAdProvider for now).
+  - Paper @15, Pastel @30, Soft ropes @45, Ring pins @60; Neon, Glow, Gem, Star burst by ad.
+  - Run on past GATE 6 (continuous run).
 - **GATE 6** - Sean checks the skins and unlock flow.
 
 ## Phase 7 - Ads, consent and Remove Ads
-- [ ] 7.1 `AdManager` + `Store` autoloads and FakeAdProvider (ads-admob-godot skill).
-- [ ] 7.2 Pacing config: after a win, every 2-3 wins, min 150 s apart, never on milestone levels (player-promises).
+- [x] 7.1 `AdManager` + `Store` autoloads and FakeAdProvider (ads-admob-godot skill).
+  - Fake store grants Remove Ads at once in debug builds; release builds report the store unavailable until 7.5.
+- [x] 7.2 Pacing config: after a win, every 2-3 wins, min 150 s apart, never on milestone levels (player-promises).
+  - `config/ads_config.json`: 3 wins, 150 s (the first one also waits 150 s into the session). Shown when the player leaves the win card, never over it.
 - [ ] 7.3 Install AdMob plugin + Android build template; test ad IDs only.
 - [ ] 7.4 UMP consent on first launch + "Privacy options" in settings.
 - [ ] 7.5 Remove Ads EUR 1.99 via Google Play Billing, with restore.
-- [ ] 7.6 Banner layout: play area never overlapped.
-- [ ] 7.7 No rate prompt before level 15.
+- [x] 7.6 Banner layout: play area never overlapped.
+  - Banner sits in the reserved bottom strip on the play and home screens (fake grey banner for now).
+- [x] 7.7 No rate prompt before level 15.
+  - There is no rate prompt at all yet; if one is added it must wait for level 15, show at most once, never mid-level.
 - **GATE 7** - Sean tests on a real Android phone (test ads, consent, purchase in test mode).
 
 ## Phase 8 - Release prep

@@ -7,10 +7,12 @@ signal closed
 ## A toggle changed (Game applies it to sound, music and haptics).
 signal changed
 
-const CARD_SIZE: Vector2 = Vector2(580, 760)
+const CARD_SIZE: Vector2 = Vector2(580, 850)
 
 var progress: Progress
 var _toggles: Dictionary = {}
+var _remove_ads: Button
+var _restore: Button
 
 
 func _init() -> void:
@@ -29,13 +31,25 @@ func _ready() -> void:
 		add_child(b)
 		_toggles[key] = b
 		y += 100.0
+	_remove_ads = UiStyle.button("", Vector2(card.x + 50, y), Vector2(CARD_SIZE.x - 100, 70), UiStyle.NEUTRAL, UiStyle.TEXT, 28)
+	_remove_ads.pressed.connect(func() -> void:
+		var store: Node = get_node_or_null("/root/Store")
+		if store != null:
+			store.buy_remove_ads()
+		_refresh())
+	add_child(_remove_ads)
+	y += 86.0
 	var privacy: Button = UiStyle.button("Privacy options", Vector2(card.x + 50, y), Vector2(CARD_SIZE.x - 100, 70), UiStyle.NEUTRAL, UiStyle.TEXT, 28)
 	privacy.disabled = true  # Phase 7: UMP consent form
 	add_child(privacy)
 	y += 86.0
-	var restore: Button = UiStyle.button("Restore purchase", Vector2(card.x + 50, y), Vector2(CARD_SIZE.x - 100, 70), UiStyle.NEUTRAL, UiStyle.TEXT, 28)
-	restore.disabled = true  # Phase 7: Google Play Billing
-	add_child(restore)
+	_restore = UiStyle.button("Restore purchase", Vector2(card.x + 50, y), Vector2(CARD_SIZE.x - 100, 70), UiStyle.NEUTRAL, UiStyle.TEXT, 28)
+	_restore.pressed.connect(func() -> void:
+		var store: Node = get_node_or_null("/root/Store")
+		if store != null:
+			store.restore_purchases()
+		_refresh())
+	add_child(_restore)
 	if OS.is_debug_build():
 		var dbg: Button = UiStyle.button("", Vector2(card.x + 50, card.y + CARD_SIZE.y + 20), Vector2(CARD_SIZE.x - 100, 64), Color("#fff1c2"), UiStyle.TEXT, 26)
 		dbg.pressed.connect(_toggle.bind("debug_all_open"))
@@ -92,6 +106,15 @@ func _toggle(key: String) -> void:
 
 
 func _refresh() -> void:
+	var store: Node = get_node_or_null("/root/Store")
+	var available: bool = store != null and store.is_available()
+	if store != null and store.ads_removed:
+		_remove_ads.text = "Ads removed - thank you!"
+		_remove_ads.disabled = true
+	else:
+		_remove_ads.text = "Remove ads (%s)" % (store.PRICE_TEXT if store != null else "")
+		_remove_ads.disabled = not available
+	_restore.disabled = not available
 	for key in _toggles:
 		var name: String = "Debug: all levels open" if key == "debug_all_open" else key.capitalize()
 		(_toggles[key] as Button).text = "%s: %s" % [name, "On" if is_on(key) else "Off"]

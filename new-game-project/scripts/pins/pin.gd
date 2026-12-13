@@ -74,6 +74,19 @@ func _draw() -> void:
 	# draws it below that rope instead, so no shadow is needed to tell the two apart.
 	if held and z_index >= RopeRenderer.Z_TOP:
 		draw_circle(Vector2(6, 12), r, Color(0, 0, 0, 0.25))
-	draw_circle(Vector2.ZERO, r, color.darkened(0.35))
-	draw_circle(Vector2.ZERO, r - 5.0, color)
-	draw_circle(Vector2.ZERO, r * 0.28, color.darkened(0.35))
+	match Look.pin_skin:
+		"pin_ring":
+			draw_circle(Vector2.ZERO, r, color.darkened(0.35))
+			draw_circle(Vector2.ZERO, r - 4.0, color)
+			draw_circle(Vector2.ZERO, r * 0.5, Look.board)
+			draw_arc(Vector2.ZERO, r * 0.5, 0.0, TAU, 32, color.darkened(0.35), 3.0, true)
+		"pin_gem":
+			var pts: PackedVector2Array = PackedVector2Array([Vector2(0, -r), Vector2(r, 0), Vector2(0, r), Vector2(-r, 0)])
+			draw_colored_polygon(pts, color.darkened(0.35))
+			var inner: PackedVector2Array = PackedVector2Array([Vector2(0, -r + 6), Vector2(r - 6, 0), Vector2(0, r - 6), Vector2(-r + 6, 0)])
+			draw_colored_polygon(inner, color)
+			draw_colored_polygon(PackedVector2Array([Vector2(0, -r + 6), Vector2(r - 6, 0), Vector2(0, 0)]), color.lightened(0.3))
+		_:
+			draw_circle(Vector2.ZERO, r, color.darkened(0.35))
+			draw_circle(Vector2.ZERO, r - 5.0, color)
+			draw_circle(Vector2.ZERO, r * 0.28, color.darkened(0.35))

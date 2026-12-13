@@ -17,6 +17,10 @@ var haptics_on: bool = true
 ## Debug builds only (roadmap 4.5): every level open, to jump to any level. Ignored in
 ## release builds.
 var debug_all_open: bool = false
+## Cosmetics unlocked by a rewarded ad (others unlock by level, see Cosmetics).
+var owned_cosmetics: PackedStringArray = PackedStringArray()
+## Equipped cosmetic id per kind (board, rope, pin, win); missing = default.
+var equipped: Dictionary = {}
 
 
 static func load_from(file_path: String = DEFAULT_PATH) -> Progress:
@@ -33,6 +37,10 @@ static func load_from(file_path: String = DEFAULT_PATH) -> Progress:
 	p.sound_on = bool(cfg.get_value("settings", "sound", true))
 	p.haptics_on = bool(cfg.get_value("settings", "haptics", true))
 	p.debug_all_open = bool(cfg.get_value("debug", "all_open", false))
+	p.owned_cosmetics = PackedStringArray(cfg.get_value("cosmetics", "owned", PackedStringArray()))
+	for kind in Cosmetics.KINDS:
+		if cfg.has_section_key("equipped", kind):
+			p.equipped[kind] = str(cfg.get_value("equipped", kind))
 	return p
 
 
@@ -45,6 +53,9 @@ func save() -> void:
 	cfg.set_value("settings", "music", music_on)
 	cfg.set_value("settings", "sound", sound_on)
 	cfg.set_value("settings", "haptics", haptics_on)
+	cfg.set_value("cosmetics", "owned", owned_cosmetics)
+	for kind in equipped:
+		cfg.set_value("equipped", kind, equipped[kind])
 	if debug_all_open:
 		cfg.set_value("debug", "all_open", true)
 	var err: Error = cfg.save(path)

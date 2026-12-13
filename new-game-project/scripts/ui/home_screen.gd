@@ -6,6 +6,7 @@ extends Control
 
 signal level_chosen(index: int)
 signal settings_pressed
+signal looks_pressed
 
 const TOP_BAR: float = 130.0
 const PLAY_BAR: float = 140.0
@@ -30,6 +31,9 @@ func _ready() -> void:
 	var gear: Button = UiStyle.button("Settings", Vector2(w - 190, 76), Vector2(166, 50), UiStyle.NEUTRAL, UiStyle.TEXT, 26)
 	gear.pressed.connect(func() -> void: settings_pressed.emit())
 	add_child(gear)
+	var looks: Button = UiStyle.button("Looks", Vector2(w - 330, 76), Vector2(126, 50), UiStyle.NEUTRAL, UiStyle.TEXT, 26)
+	looks.pressed.connect(func() -> void: looks_pressed.emit())
+	add_child(looks)
 	path = LevelPath.new()
 	path.position = Vector2(0, TOP_BAR)
 	path.size = Vector2(w, view.y - TOP_BAR - PLAY_BAR - Level.BANNER_RESERVE)

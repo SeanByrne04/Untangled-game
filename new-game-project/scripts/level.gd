@@ -31,6 +31,8 @@ const DRAG_THRESHOLD: float = 10.0
 signal level_won(index: int, seconds: float, stars: int)
 ## Pause menu "Levels", or Next after the last level when loop_levels is off.
 signal home_requested
+## The player left the win card (Replay, Next or Levels) - when an ad may show.
+signal win_dismissed
 
 const RED: Color = Color("#e5484d")
 const BLUE: Color = Color("#3e7bfa")
@@ -93,7 +95,14 @@ func _ready() -> void:
 
 func _draw() -> void:
 	var screen_h: float = VIEW_SIZE.y + board_offset * 2.0
-	draw_rect(Rect2(0.0, -board_offset, VIEW_SIZE.x, screen_h), BOARD)
+	draw_rect(Rect2(0.0, -board_offset, VIEW_SIZE.x, screen_h), Look.board)
+	if Look.paper_grain:
+		# Paper board: faint fixed speckles.
+		var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+		rng.seed = 7
+		for _i in 700:
+			var p: Vector2 = Vector2(rng.randf_range(0.0, VIEW_SIZE.x), rng.randf_range(-board_offset, screen_h - board_offset))
+			draw_circle(p, rng.randf_range(0.8, 2.2), Look.board.darkened(rng.randf_range(0.04, 0.1)))
 	# Banner reserve (empty until Phase 7) at the very bottom of the screen.
 	draw_rect(Rect2(0.0, screen_h - board_offset - BANNER_RESERVE, VIEW_SIZE.x, BANNER_RESERVE), Color(0, 0, 0, 0.04))
 
@@ -147,12 +156,16 @@ static func fit_path(path: PackedVector2Array, length: float) -> PackedVector2Ar
 
 ## Level-complete screen: Replay restarts this level (Reset).
 func replay() -> void:
+	if won:
+		win_dismissed.emit()
 	build_level()
 
 
 ## Level-complete screen: Next goes to the next level file; after the last, back to level 1
 ## (or the home screen when loop_levels is off).
 func next_level() -> void:
+	if won:
+		win_dismissed.emit()
 	var next: int = level_index + 1 if data != null else level_index
 	if next >= level_count():
 		if not loop_levels:
@@ -333,6 +346,8 @@ func _physics_process(delta: float) -> void:
 		Haptics.buzz(Haptics.WIN_MS)
 		Sfx.play("win")
 		_update_hud()
+		if Look.win_effect != "win_none":
+			WinEffect.spawn(_hud, Look.win_effect, VIEW_SIZE.x, VIEW_SIZE.y + board_offset * 2.0)
 		if data != null:
 			level_won.emit(level_index, elapsed, stars_for(elapsed, star_times))
 	tick_timer(delta)
@@ -537,7 +552,9 @@ func _build_hud() -> void:
 	layer.add_child(_complete)
 	_complete.replay_pressed.connect(replay)
 	_complete.next_pressed.connect(next_level)
-	_complete.home_pressed.connect(func() -> void: home_requested.emit())
+	_complete.home_pressed.connect(func() -> void:
+		win_dismissed.emit()
+		home_requested.emit())
 	_pause = PausePanel.new()
 	layer.add_child(_pause)
 	_pause.resume_pressed.connect(set_paused.bind(false))
@@ -547,6 +564,8 @@ func _build_hud() -> void:
 
 func _update_timer_label() -> void:
 	_timer_label.text = format_time(elapsed)
+	_timer_label.add_theme_color_override("font_color", Look.text)
+	_level_label.add_theme_color_override("font_color", Look.text.lerp(Look.board, 0.25))
 
 
 func _update_hud() -> void:
