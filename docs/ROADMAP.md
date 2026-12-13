@@ -104,10 +104,14 @@ Rules for working through this file are in CLAUDE.md ("Workflow"). In short: go 
 - **GATE 7** - Sean tests on a real Android phone (test ads, consent, purchase in test mode).
 
 ## Phase 8 - Release prep
-- [ ] 8.1 Android export preset (AAB), version code/name.
+- [x] 8.1 Android export preset (AAB), version code/name.
+  - `export_presets.cfg`: AAB via Gradle build (needs the Android build template, 7.3), version 1 / 0.1.0, permissions internet + network state (ads) + vibrate (haptics), levels/config JSON included, tests/tools excluded. No credentials in it. Package name `com.example.ropeuntangle` is a placeholder until 8.6.
 - [ ] 8.2 [BLOCKED: Sean] Upload keystore created and stored outside the repo.
-- [ ] 8.3 App icon, feature graphic and screenshot drafts.
-- [ ] 8.4 Privacy policy page draft (for GitHub Pages).
-- [ ] 8.5 Store listing text draft + data safety notes (play-store-release skill).
+- [x] 8.3 App icon, feature graphic and screenshot drafts.
+  - `store/icon.svg|png` (512), `store/feature_graphic.svg|png` (1024x500); screenshots from `tools/store_screenshots.gd` (run with a window) into `store/screenshots/`.
+- [x] 8.4 Privacy policy page draft (for GitHub Pages).
+  - `store/privacy-policy.md`, with placeholders for name, developer and contact email.
+- [x] 8.5 Store listing text draft + data safety notes (play-store-release skill).
+  - `store/listing.md`.
 - [ ] 8.6 [BLOCKED: Sean] Game name chosen.
 - **GATE 8** - Sean uploads to internal testing, then starts the 12-tester / 14-day closed test.

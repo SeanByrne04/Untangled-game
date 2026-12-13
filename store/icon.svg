@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="0" fill="#f6f5f2"/>
+  <!-- blue under red, red over green, green over blue: a small knot diagram -->
+  <path d="M96 120 C 200 140, 300 380, 416 392" fill="none" stroke="#24519f" stroke-width="58" stroke-linecap="round"/>
+  <path d="M96 120 C 200 140, 300 380, 416 392" fill="none" stroke="#3e7bfa" stroke-width="44" stroke-linecap="round"/>
+  <path d="M96 392 C 200 370, 300 130, 416 120" fill="none" stroke="#f6f5f2" stroke-width="80" stroke-linecap="round" stroke-dasharray="0 150 120 1000"/>
+  <path d="M96 392 C 200 370, 300 130, 416 120" fill="none" stroke="#8c2a2d" stroke-width="58" stroke-linecap="round"/>
+  <path d="M96 392 C 200 370, 300 130, 416 120" fill="none" stroke="#e5484d" stroke-width="44" stroke-linecap="round"/>
+  <path d="M256 70 C 210 200, 320 300, 256 442" fill="none" stroke="#f6f5f2" stroke-width="80" stroke-linecap="round" stroke-dasharray="0 300 200 1000"/>
+  <path d="M256 70 C 210 200, 320 300, 256 442" fill="none" stroke="#1c6a43" stroke-width="58" stroke-linecap="round"/>
+  <path d="M256 70 C 210 200, 320 300, 256 442" fill="none" stroke="#30a46c" stroke-width="44" stroke-linecap="round"/>
+  <g stroke-width="0">
+    <circle cx="96" cy="120" r="40" fill="#24519f"/><circle cx="96" cy="120" r="30" fill="#3e7bfa"/><circle cx="96" cy="120" r="11" fill="#24519f"/>
+    <circle cx="416" cy="392" r="40" fill="#24519f"/><circle cx="416" cy="392" r="30" fill="#3e7bfa"/><circle cx="416" cy="392" r="11" fill="#24519f"/>
+    <circle cx="96" cy="392" r="40" fill="#8c2a2d"/><circle cx="96" cy="392" r="30" fill="#e5484d"/><circle cx="96" cy="392" r="11" fill="#8c2a2d"/>
+    <circle cx="416" cy="120" r="40" fill="#8c2a2d"/><circle cx="416" cy="120" r="30" fill="#e5484d"/><circle cx="416" cy="120" r="11" fill="#8c2a2d"/>
+    <circle cx="256" cy="70" r="40" fill="#1c6a43"/><circle cx="256" cy="70" r="30" fill="#30a46c"/><circle cx="256" cy="70" r="11" fill="#1c6a43"/>
+    <circle cx="256" cy="442" r="40" fill="#1c6a43"/><circle cx="256" cy="442" r="30" fill="#30a46c"/><circle cx="256" cy="442" r="11" fill="#1c6a43"/>
+  </g>
+</svg>

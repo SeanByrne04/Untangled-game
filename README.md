@@ -22,5 +22,5 @@ Full design: [docs/design.md](docs/design.md). Build plan: [docs/ROADMAP.md](doc
 - Headless check: `godot --headless --path new-game-project --quit`
 - Smoke test: `godot --headless --path new-game-project -s res://tests/smoke_test.gd`
 - Perf test: `godot --headless --path new-game-project -s res://tests/perf_test.gd`
-- Make a level: `godot --headless --path new-game-project -s res://tools/scramble_level.gd -- --level=N` (see docs/levels.md)
+- Make a level: `godot --headless --path new-game-project -s res://tools/scramble_level.gd -- --level=N`, or the ladder for levels 6-100: `-- --ladder --from=A --to=B` (see docs/levels.md)
 - Debug builds: F3 (or a three-finger tap) toggles the debug overlay; F4 (or a four-finger tap) loads a 6-rope stress layout.
