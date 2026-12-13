@@ -12,6 +12,8 @@ extends SceneTree
 
 const DT: float = 1.0 / 60.0
 const FRAMES_PER_WAYPOINT: int = 30
+## Pins must start at least this far apart, so each is easy to grab.
+const MIN_PIN_GAP: float = 80.0
 
 ## Each recipe: ropes, each with its solved route [[x, y], ...] - the first and last points
 ## are its two slots, and the points between let it bend (round the board edge, say). The
@@ -131,6 +133,7 @@ func _ladder(from: int, to: int) -> bool:
 			rng.seed = seed
 			var recipe: Dictionary = LevelLadder.layout(p, rng)
 			if recipe.is_empty():
+				print("  level %d seed %d: no layout fits" % [number, seed])
 				continue
 			recipe["difficulty"] = p["difficulty"]
 			recipe["star_times"] = [60, 120]
@@ -212,7 +215,13 @@ func _scramble(number: int, recipe: Dictionary, seed: int) -> LevelData:
 		# Across another rope, somewhere the rope can reach, at least 150 px away, clear of slots.
 		var anchor: Vector2 = world.other_pin(pin).position
 		var target: Vector2 = from
-		for _try in 200:
+		# Several valid spots; the one farthest from the other pins wins, so the tangle
+		# spreads over the board instead of bunching into one corner.
+		var best_spread: float = -1.0
+		var found: int = 0
+		for _try in 300:
+			if found >= 10:
+				break
 			# Across another rope: a point on it, then past it on the side away from the pin.
 			var other: Rope = world.ropes[rng.randi_range(0, world.ropes.size() - 1)]
 			if other == rope:
@@ -230,8 +239,14 @@ func _scramble(number: int, recipe: Dictionary, seed: int) -> LevelData:
 				if (sl["at"] as Vector2).distance_to(t) < Slot.SNAP_RADIUS + 20.0:
 					on_slot = true
 			if not on_slot:
-				target = t
-				break
+				found += 1
+				var spread: float = INF
+				for other_pin in world.pins:
+					if other_pin != pin:
+						spread = minf(spread, other_pin.position.distance_to(t))
+				if spread > best_spread:
+					best_spread = spread
+					target = t
 		var mid: Vector2 = from.lerp(target, 0.5) + Vector2(rng.randf_range(-60.0, 60.0), rng.randf_range(-60.0, 60.0))
 		_drag(pin, PackedVector2Array([mid, target]), false)
 		_steps(60)
@@ -314,9 +329,9 @@ func _with_slack(route: PackedVector2Array, length: float) -> PackedVector2Array
 	if normals[n / 2].dot(Level.VIEW_SIZE * 0.5 - base[n / 2]) < 0.0:
 		for i in normals.size():
 			normals[i] = -normals[i]
-	# Several small waves (about one per 300 px) rather than one big bulge, so a solved rope
+	# Several small waves (about one per 220 px) rather than one big bulge, so a solved rope
 	# keeps close to its route and clear of its neighbours.
-	var humps: float = float(maxi(1, int(round(total / 300.0))))
+	var humps: float = float(maxi(1, int(round(total / 220.0))))
 	var lo: float = 0.0
 	var hi: float = 300.0
 	var out: PackedVector2Array = base
@@ -360,6 +375,9 @@ func _verify(number: int, path: String) -> String:
 		for slot in level.slots:
 			if pin.position.distance_to(slot.position) < Slot.SNAP_RADIUS:
 				return "a pin starts on a slot"
+		for other in world.pins:
+			if other != pin and other.position.distance_to(pin.position) < MIN_PIN_GAP:
+				return "pins start bunched (%.0f px apart)" % other.position.distance_to(pin.position)
 	var names: PackedStringArray = PackedStringArray()
 	for r in loaded.ropes:
 		names.append(r["color"])

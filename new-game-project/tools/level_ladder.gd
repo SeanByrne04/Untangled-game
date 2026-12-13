@@ -94,7 +94,7 @@ static func plan(n: int) -> Dictionary:
 		p["elastic_ropes"] = 1 if p["milestone"] == "elastic" or since <= 3 or n >= 67 else 1 + int(n % 2 == 0)
 	# Starting crossings: rises slowly with the level; easier on milestones, the levels
 	# right after them and breathers.
-	var lo: int = int(round(3.0 + 0.085 * float(n)))
+	var lo: int = mini(int(round(2.5 + 0.085 * float(n))), 2 * ropes)
 	if p["milestone"] != "":
 		lo = 3
 	elif since >= 1 and since <= 3 and newest != "":
@@ -126,6 +126,15 @@ static func star_times(ropes: int, crossings: int) -> Array[float]:
 ## A random solved layout for plan `p`: a recipe for scramble_level.gd {ropes: [{color,
 ## route, pins, type}]}, or {} if no layout fitted (try another seed).
 static func layout(p: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
+	# Arranging is cheap (no physics): try many arrangements before giving up on a seed.
+	for _attempt in 60:
+		var out: Dictionary = _try_layout(p, rng)
+		if not out.is_empty():
+			return out
+	return {}
+
+
+static func _try_layout(p: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
 	var routes: Array[PackedVector2Array] = []
 	var count: int = p["ropes"]
 	# Which kinds of rope: mostly long top-to-bottom ones, some short ones, free ones and an
@@ -151,11 +160,22 @@ static func layout(p: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
 		var swaps: int = rng.randi_range(0, mini(2, count - 2))
 		for _s in swaps:
 			kinds[rng.randi_range(1, count - 1)] = extra[rng.randi_range(0, extra.size() - 1)]
+	# Long ropes get evenly spread lanes (jittered), so 5-6 ropes still fit side by side.
+	var long_count: int = kinds.count("long")
+	var lane: int = 0
+	var gap: float = ROUTE_GAP if count <= 4 else (ROUTE_GAP - 20.0 if count == 5 else ROUTE_GAP - 35.0)
 	for kind in kinds:
 		var placed: bool = false
+		var lane_x: float = -1.0
+		if kind == "long":
+			lane_x = X_RANGE.x + (float(lane) + 0.5) * (X_RANGE.y - X_RANGE.x) / float(long_count)
+			lane += 1
 		for _try in 400:
 			var r: PackedVector2Array = _random_route(kind, rng)
-			if _fits(r, routes):
+			if lane_x >= 0.0:
+				var x1: float = lane_x + rng.randf_range(-22.0, 22.0)
+				r = PackedVector2Array([Vector2(x1, r[0].y), Vector2(clampf(x1 + rng.randf_range(-40.0, 40.0), X_RANGE.x, X_RANGE.y), r[1].y)])
+			if _fits(r, routes, gap):
 				routes.append(r)
 				placed = true
 				break
@@ -226,9 +246,9 @@ static func _random_route(kind: String, rng: RandomNumberGenerator) -> PackedVec
 
 
 ## True if `r` keeps clear of every route in `others` (no touching, slots apart).
-static func _fits(r: PackedVector2Array, others: Array[PackedVector2Array]) -> bool:
+static func _fits(r: PackedVector2Array, others: Array[PackedVector2Array], gap: float = ROUTE_GAP) -> bool:
 	for o in others:
-		if _route_distance(r, o) < ROUTE_GAP:
+		if _route_distance(r, o) < gap:
 			return false
 		for end in [r[0], r[r.size() - 1]]:
 			for oend in [o[0], o[o.size() - 1]]:
