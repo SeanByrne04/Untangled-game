@@ -201,6 +201,8 @@ static func make_pin(type: String) -> Pin:
 			return BalloonPin.new()
 		"sticky":
 			return StickyPin.new()
+		"mirror":
+			return MirrorPin.new()
 		"fixed":
 			return FixedPin.new()
 		_:

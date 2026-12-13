@@ -54,6 +54,7 @@ func _run() -> void:
 	_test_elastic_rope()
 	_test_anchor()
 	_test_fixed_end()
+	_test_mirror_pin()
 	_test_playtest_log()
 	_test_progress()
 	_test_game_shell()
@@ -861,6 +862,24 @@ func _test_fixed_end() -> void:
 	_drag(free_pin, [level.slots[0].position])
 	_steps(120)
 	_check(stud.position == at and level.is_solved(), "one pin in its slot solves it; the fixed end never moved")
+
+
+func _test_mirror_pin() -> void:
+	print("Mirror pin")
+	_load([{"color": BLUE, "path": PackedVector2Array([Vector2(150, 700), Vector2(560, 700)]), "length": 600.0, "height": 1.0,
+		"pins": PackedStringArray(["mirror", "standard"])}])
+	var world: RopeWorld = level.world
+	_steps(60)
+	var pin: Pin = world.ropes[0].pin_start
+	_check(pin is MirrorPin, "a level's \"mirror\" pin is a MirrorPin")
+	var from: Vector2 = pin.position
+	world.grab(pin)
+	pin.on_drag(from + Vector2(-60, -90))
+	_steps(60)
+	_check(pin.position.distance_to(from + Vector2(60, 90)) < 3.0, "dragged left and up, it goes right and down (%s from %s)" % [pin.position, from])
+	world.release()
+	_steps(30)
+	_check(pin.position.distance_to(from + Vector2(60, 90)) < 3.0, "released, it stays there")
 
 
 func _test_playtest_log() -> void:

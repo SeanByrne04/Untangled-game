@@ -64,8 +64,9 @@ Levels 6-100 must be regenerated after these tasks. `docs/design.md` and the pin
 - [x] 3B.3 One-end-fixed ropes: one end is fixed in place; only the other can be moved. The free end can be a standard or any special pin, and the rope needs only that pin in a slot. Every level using one must be checked solvable, because the rope cannot be pulled free from its fixed end.
   - Assumed: the fixed end can be anywhere on the board and counts as already solved.
   - Pin type `"fixed"` on one end: can't be grabbed, needs no slot, drawn in the rope's colour on a stud. Smoke test covers it. Generator solvability check belongs to 3B.7; no level uses it yet.
-- [ ] 3B.4 Mirror pin ("anti-gravity"): the held pin moves opposite to the finger (left moves it right, up moves it down).
+- [x] 3B.4 Mirror pin ("anti-gravity"): the held pin moves opposite to the finger (left moves it right, up moves it down).
   - Assumed: mirrored around the point where the pin was grabbed, and clamped to the board.
+  - `MirrorPin`, pin type `"mirror"`. Smoke test covers it. The level generator must mirror its solution drag path (3B.7).
 - [ ] 3B.5 Ghost rope: once locked in its final slots, if any other rope or pin touches it, it turns ghost, leaves its slots and falls to the bottom of the screen, and has to be placed again.
   - Assumed: only the ghost rope falls; ropes can pass through it while it falls.
 - [ ] 3B.6 Harder shapes: more crossings, and solved states that are not just straight lines. Solved ropes should wrap around pins (using anchors), so the answer is not obvious at a glance. Update the generator's layouts and crossing windows to match.

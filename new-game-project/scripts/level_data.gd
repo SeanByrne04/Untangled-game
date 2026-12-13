@@ -18,7 +18,7 @@ const COLORS: Dictionary = {
 	"orange": Color("#e5732a"),
 }
 ## Pin types a level may use (more arrive in Phase 3).
-const PIN_TYPES: PackedStringArray = ["standard", "weight", "balloon", "sticky", "fixed"]
+const PIN_TYPES: PackedStringArray = ["standard", "weight", "balloon", "sticky", "fixed", "mirror"]
 
 var id: String = ""
 var seed: int = 0
