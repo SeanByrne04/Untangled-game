@@ -53,6 +53,7 @@ func _run() -> void:
 	_test_sticky_pin()
 	_test_elastic_rope()
 	_test_anchor()
+	_test_fixed_end()
 	_test_playtest_log()
 	_test_progress()
 	_test_game_shell()
@@ -837,6 +838,29 @@ func _test_anchor() -> void:
 		"ropes": [{"color": "red", "path": [[200, 400], [500, 400]]}]}
 	var data: LevelData = LevelData.from_dict(d)
 	_check(data.is_valid() and LevelData.from_dict(data.to_dict()).anchors == data.anchors, "level files keep anchors")
+
+
+func _test_fixed_end() -> void:
+	print("Rope fixed at one end")
+	var d: Dictionary = {"version": 2, "star_times": [30, 60],
+		"slots": [{"color": "red", "at": [500, 1000]}],
+		"ropes": [{"color": "red", "pins": ["fixed", "standard"], "path": [[200, 400], [500, 700]]}]}
+	var data: LevelData = LevelData.from_dict(d)
+	_check(data.is_valid(), "a fixed-end rope needs only one slot (%s)" % ", ".join(data.errors))
+	var both: Dictionary = d.duplicate(true)
+	both["ropes"][0]["pins"] = ["fixed", "fixed"]
+	_check(not LevelData.from_dict(both).is_valid(), "both ends fixed is rejected")
+	level.apply_level_data(data)
+	var world: RopeWorld = level.world
+	_steps(60)
+	var stud: Pin = world.ropes[0].pin_start
+	var at: Vector2 = stud.position
+	world.grab(stud)
+	_check(world.held_pin == null and not level.is_solved(), "the fixed end can't be grabbed")
+	var free_pin: Pin = world.ropes[0].pin_end
+	_drag(free_pin, [level.slots[0].position])
+	_steps(120)
+	_check(stud.position == at and level.is_solved(), "one pin in its slot solves it; the fixed end never moved")
 
 
 func _test_playtest_log() -> void:

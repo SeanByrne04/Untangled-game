@@ -815,7 +815,7 @@ func _elastic_recoil() -> void:
 		var last: int = rope.point_count() - 1
 		for end in 2:
 			var pin: Pin = rope.pin_start if end == 0 else rope.pin_end
-			if _pin_is_moving(pin) or pin.slot != null:
+			if _pin_is_moving(pin) or pin.slot != null or not pin.can_grab():
 				continue
 			var next: Vector2 = _pos[rope.first + (1 if end == 0 else last - 1)]
 			var pull: float = minf(excess * ELASTIC_RECOIL_RATE, ELASTIC_RECOIL_MAX)

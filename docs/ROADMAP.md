@@ -61,8 +61,9 @@ Levels 6-100 must be regenerated after these tasks. `docs/design.md` and the pin
   - Step time on the 6-rope stress layout 8.8 -> 5.1 ms (42% less; short of halving, Sean accepted). Chunked broad phase, contacts once per frame, 2 substeps. Recorded solutions of levels 2, 5 (and some generated ones) no longer replay; regenerate them in 3B.7.
 - [x] 3B.2 Fixed pins (anchors): pins that can never be moved. Ropes cannot pass over them and must wrap around them.
   - `FixedPin` + optional `"anchors"` in level files; dragged and self-moving pins can't sit on one. Covered by the smoke test. No level uses them yet (3B.6/3B.7).
-- [ ] 3B.3 One-end-fixed ropes: one end is fixed in place; only the other can be moved. The free end can be a standard or any special pin, and the rope needs only that pin in a slot. Every level using one must be checked solvable, because the rope cannot be pulled free from its fixed end.
+- [x] 3B.3 One-end-fixed ropes: one end is fixed in place; only the other can be moved. The free end can be a standard or any special pin, and the rope needs only that pin in a slot. Every level using one must be checked solvable, because the rope cannot be pulled free from its fixed end.
   - Assumed: the fixed end can be anywhere on the board and counts as already solved.
+  - Pin type `"fixed"` on one end: can't be grabbed, needs no slot, drawn in the rope's colour on a stud. Smoke test covers it. Generator solvability check belongs to 3B.7; no level uses it yet.
 - [ ] 3B.4 Mirror pin ("anti-gravity"): the held pin moves opposite to the finger (left moves it right, up moves it down).
   - Assumed: mirrored around the point where the pin was grabbed, and clamped to the board.
 - [ ] 3B.5 Ghost rope: once locked in its final slots, if any other rope or pin touches it, it turns ghost, leaves its slots and falls to the bottom of the screen, and has to be placed again.

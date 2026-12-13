@@ -18,7 +18,7 @@ const COLORS: Dictionary = {
 	"orange": Color("#e5732a"),
 }
 ## Pin types a level may use (more arrive in Phase 3).
-const PIN_TYPES: PackedStringArray = ["standard", "weight", "balloon", "sticky"]
+const PIN_TYPES: PackedStringArray = ["standard", "weight", "balloon", "sticky", "fixed"]
 
 var id: String = ""
 var seed: int = 0
@@ -116,6 +116,8 @@ static func from_dict(d: Dictionary) -> LevelData:
 		var pins: PackedStringArray = PackedStringArray(r.get("pins", ["standard", "standard"]))
 		if pins.size() != 2:
 			level.errors.append("rope %d: needs exactly 2 pins" % k)
+		elif pins[0] == "fixed" and pins[1] == "fixed":
+			level.errors.append("rope %d: only one end can be fixed" % k)
 		for pin in pins:
 			if not PIN_TYPES.has(pin):
 				level.errors.append("rope %d: unknown pin type '%s'" % [k, pin])
@@ -138,7 +140,7 @@ static func from_dict(d: Dictionary) -> LevelData:
 		var needed: int = 0
 		for other in rope_list:
 			if str(other.get("color", "")) == color:
-				needed += 2
+				needed += 2 - Array(other.get("pins", [])).count("fixed")
 		if free < needed:
 			level.errors.append("rope %d: %d %s pins but only %d %s slots" % [k, needed, color, free, color])
 
@@ -172,6 +174,18 @@ func auto_length(color: String, slack: float) -> float:
 			if slots[i]["color"] == color and slots[j]["color"] == color:
 				best = maxf(best, (slots[i]["at"] as Vector2).distance_to(slots[j]["at"]))
 	return best * slack
+
+
+## auto_length for one rope; a fixed end also counts, measured to its colour's furthest slot.
+func rope_auto_length(rope: Dictionary, slack: float) -> float:
+	var best: float = auto_length(rope["color"], slack)
+	var end: int = Array(rope["pins"]).find("fixed")
+	if end >= 0:
+		var at: Vector2 = rope["path"][0 if end == 0 else -1]
+		for sl in slots:
+			if sl["color"] == rope["color"]:
+				best = maxf(best, at.distance_to(sl["at"]) * slack)
+	return best
 
 
 func is_valid() -> bool:

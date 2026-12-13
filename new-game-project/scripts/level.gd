@@ -201,6 +201,8 @@ static func make_pin(type: String) -> Pin:
 			return BalloonPin.new()
 		"sticky":
 			return StickyPin.new()
+		"fixed":
+			return FixedPin.new()
 		_:
 			return StandardPin.new()
 
@@ -239,7 +241,7 @@ func apply_level_data(level_data: LevelData) -> void:
 			"exact": length > 0.0 and path.size() == roundi(length / SEGMENT_LENGTH) + 1,
 			"color": color,
 			"path": r["path"],
-			"length": level_data.auto_length(r["color"], ROPE_SLACK) if length <= 0.0 else length,
+			"length": level_data.rope_auto_length(r, ROPE_SLACK) if length <= 0.0 else length,
 			"pins": r["pins"],
 			"elastic": r["type"] == "elastic",
 			"height": 1.0,
@@ -337,6 +339,11 @@ func build_from_specs(specs: Array[Dictionary], crossing_tops: Array[Dictionary]
 		else:
 			if spec.has("length"):
 				path = fit_path(path, spec["length"])
+				# Scaling is about the centre; a fixed end must stay where the level put it.
+				var fixed: int = Array(spec.get("pins", [])).find("fixed")
+				if fixed >= 0:
+					var end: int = 0 if fixed == 0 else path.size() - 1
+					path = Transform2D(0.0, spec["path"][end] - path[end]) * path
 			rope = Rope.along_path(spec["color"], path, SEGMENT_LENGTH, ROPE_THICKNESS)
 		var h: float = spec.get("height", 1.0)
 		var split: float = spec.get("height_from", 2.0)
