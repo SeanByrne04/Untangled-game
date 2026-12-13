@@ -53,6 +53,22 @@ Rules for working through this file are in CLAUDE.md ("Workflow"). In short: go 
 - [ ] 3.6 [BLOCKED: Sean] Pin types #5 and #6 - Sean picks them, then spec them in pin-types skill.
 - **GATE 3** - Sean tries each new pin's milestone level.
 
+## Phase 3B - New mechanics (added by Sean after Phase 3; do before the rest of Phase 4)
+
+Levels 6-100 must be regenerated after these tasks. `docs/design.md` and the pin-types skill need matching updates (ask Sean before editing them). Lines marked "Assumed" are defaults for Sean to confirm.
+
+- [ ] 3B.1 Performance: make the rope physics much cheaper (the game ran slowly on Sean's laptop, so phones will likely struggle). Profile first, then fix the biggest costs. Done when the 6-rope stress layout's step time is at least halved on the same machine and the smoke test still passes.
+- [ ] 3B.2 Fixed pins (anchors): pins that can never be moved. Ropes cannot pass over them and must wrap around them.
+- [ ] 3B.3 One-end-fixed ropes: one end is fixed in place; only the other can be moved. The free end can be a standard or any special pin, and the rope needs only that pin in a slot. Every level using one must be checked solvable, because the rope cannot be pulled free from its fixed end.
+  - Assumed: the fixed end can be anywhere on the board and counts as already solved.
+- [ ] 3B.4 Mirror pin ("anti-gravity"): the held pin moves opposite to the finger (left moves it right, up moves it down).
+  - Assumed: mirrored around the point where the pin was grabbed, and clamped to the board.
+- [ ] 3B.5 Ghost rope: once locked in its final slots, if any other rope or pin touches it, it turns ghost, leaves its slots and falls to the bottom of the screen, and has to be placed again.
+  - Assumed: only the ghost rope falls; ropes can pass through it while it falls.
+- [ ] 3B.6 Harder shapes: more crossings, and solved states that are not just straight lines. Solved ropes should wrap around pins (using anchors), so the answer is not obvious at a glance. Update the generator's layouts and crossing windows to match.
+- [ ] 3B.7 Introduce each new mechanic one at a time in the level ladder (milestone plus easy levels), then regenerate all ladder levels.
+- **GATE 3B** - Sean tries each new mechanic and checks speed on his laptop and phone.
+
 ## Phase 4 - Level generator and 100 levels
 - [ ] 4.1 Headless generator (level-generator skill): scramble from solved state, sanity-check, reject trivial levels. Must support free slot positions, short ropes (top-top, bottom-bottom) and ropes routed round the board edge (Sean, GATE 2); start from `tools/scramble_level.gd`.
 - [ ] 4.2 Star times calculated per level.
