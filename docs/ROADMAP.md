@@ -74,6 +74,10 @@ Levels 6-100 must be regenerated after these tasks. `docs/design.md` and the pin
   - A dragged end only ever passes over; the lower rope can't pull its end out. Wraps are kept open (`WRAP_GAP`). Tested up to 2 wraps between 2 ropes; dense stacks and very short tails are not proven. Recorded level solutions no longer replay (threading): new ones are needed for levels 1-5, and 6-100 are regenerated in 3B.7.
 - [ ] 3B.6 Harder shapes: more crossings, and solved states that are not just straight lines. Solved ropes should wrap around pins (using anchors), so the answer is not obvious at a glance. Update the generator's layouts and crossing windows to match.
 - [ ] 3B.7 Introduce each new mechanic one at a time in the level ladder (milestone plus easy levels), then regenerate all ladder levels.
+  - **Paused 14 Dec 2026.** 47 of 100 levels exist: 1-28, 33, 37-42, 45, 47-52, 57-60, 77. All were replay-checked except where unchanged since an earlier check. Missing: 29-32, 34-36, 43-44, 46, 53-56, 61-76, 78-100.
+  - To resume (from the repo root), run `godot --headless --path new-game-project -s res://tools/scramble_level.gd -- --ladder --from=29 --to=100 --tries=150`. It only makes missing levels (no `--redo`). Running several ranges in parallel is much faster.
+  - Crossing targets are deliberately low (`tools/level_ladder.gd`); level 5 is set to 7-9. The high six-rope levels may still fail and need lower targets.
+  - Until the gaps are filled, the game numbers levels by their order in the folder, so level 33 shows as 29.
 - **GATE 3B** - Sean tries each new mechanic and checks speed on his laptop and phone.
 
 ## Phase 4 - Level generator and 100 levels
