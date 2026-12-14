@@ -39,7 +39,7 @@ const RECIPES: Dictionary = {
 		{"color": "green", "route": [[560, 180], [650, 620]]},
 		{"color": "yellow", "route": [[650, 760], [560, 1060]]},
 	]},
-	5: {"star_times": [150, 300], "difficulty": 5, "crossings": [9, 13], "ropes": [
+	5: {"star_times": [150, 300], "difficulty": 5, "crossings": [7, 9], "ropes": [
 		{"color": "red", "route": [[120, 180], [330, 180]]},
 		{"color": "blue", "route": [[480, 180], [650, 300], [650, 940], [480, 1060]]},
 		{"color": "green", "route": [[120, 330], [120, 1060]]},

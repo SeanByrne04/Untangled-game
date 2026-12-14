@@ -94,7 +94,8 @@ static func plan(n: int) -> Dictionary:
 		p["elastic_ropes"] = 1 if p["milestone"] == "elastic" or since <= 3 or n >= 67 else 1 + int(n % 2 == 0)
 	# Starting crossings: rises slowly with the level; easier on milestones, the levels
 	# right after them and breathers.
-	var lo: int = mini(int(round(2.5 + 0.085 * float(n))), 2 * ropes)
+	# Low on purpose: with over-only ropes, denser tangles rarely scramble to a solvable level.
+	var lo: int = clampi(int(round(2.0 + 0.05 * float(n))), 3, ropes + 1)
 	if p["milestone"] != "":
 		lo = 3
 	elif since >= 1 and since <= 3 and newest != "":
