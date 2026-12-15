@@ -69,7 +69,14 @@ func _process(_delta: float) -> bool:
 	_frame += 1
 	if _frame == 1:
 		level.set_physics_process(false)
-		if _args.has("ladder"):
+		if _args.has("verify"):
+			# Runs the generator's own solve check on an existing level (on a copy; nothing is overwritten).
+			var n: int = int(_args["verify"])
+			var tmp: String = "user://verify_%03d.json" % n
+			DirAccess.copy_absolute(ProjectSettings.globalize_path("res://levels/level_%03d.json" % n), ProjectSettings.globalize_path(tmp))
+			print("verify level %d: %s" % [n, _verify(n, tmp)])
+			_ok = true
+		elif _args.has("ladder"):
 			_ok = _ladder(int(_args.get("from", str(LevelLadder.FIRST_GENERATED))), int(_args.get("to", str(LevelLadder.LAST))))
 		else:
 			_ok = _author(int(_args.get("level", "0")))
@@ -442,6 +449,29 @@ func _verify(number: int, path: String) -> String:
 	_steps(30)
 	if not solved:
 		return "solution leaves %d crossings" % left
+	# The check that matters: a brand-new Level (as the game and the smoke test have) and the
+	# stored solution replayed on it. Leftover state in this long-lived Level can hide a failure.
+	var used: Level = level
+	level = (load("res://scenes/level.tscn") as PackedScene).instantiate() as Level
+	root.add_child(level)
+	level.set_physics_process(false)
+	level.level_index = number - 1
+	level.apply_level_data(LevelData.from_file(path))
+	_steps(30)
+	for step in loaded.solution:
+		var r: Rope = level.world.ropes[step["rope"]]
+		_drag(r.pin_start if step["end"] == 0 else r.pin_end, step["path"], true)
+		_settle()
+		if _args.has("verbose"):
+			print("  step rope %d end %d -> crossings %d, settled %s" % [step["rope"], step["end"], level.world.crossings.size(), level.world.is_settled()])
+	_steps(240)
+	var replayed: bool = level.is_solved()
+	level.queue_free()
+	level = used
+	level.apply_level_data(loaded)
+	_steps(30)
+	if not replayed:
+		return "solves here but its stored solution does not replay from a fresh load"
 	return "solves" if passes == 1 else "solves (in %d passes)" % passes
 
 
@@ -460,10 +490,12 @@ func _steps(n: int) -> void:
 
 
 func _settle() -> void:
+	# Same order as the smoke test's replay (check, then step): one frame's difference can
+	# change how a swinging rope ends up, so the two must agree.
 	for _i in 600:
-		level.step_world(DT)
 		if level.world.is_settled():
 			return
+		level.step_world(DT)
 
 
 func _drag(pin: Pin, waypoints: PackedVector2Array, snap: bool) -> void:
