@@ -151,6 +151,17 @@ func _test_level_files() -> void:
 	_check(_crossing_top_names() == tops, "Reset restores the file's over/under (%s)" % tops)
 
 
+## Loads the hand-made level the tests below were written for (the ladder is ordered by
+## difficulty, so it is no longer always the first file).
+func _load_hand_level() -> void:
+	var paths: PackedStringArray = Level.level_paths()
+	for k in paths.size():
+		if LevelData.from_file(paths[k]).generator == "hand":
+			level.load_level(k)
+			return
+	level.load_level(0)
+
+
 func _check(cond: bool, msg: String) -> void:
 	if cond:
 		print("  ok   ", msg)
@@ -229,7 +240,7 @@ func _single_crossing_specs() -> Array[Dictionary]:
 
 func _test_default_level() -> void:
 	print("Default level")
-	level.load_level(0)
+	_load_hand_level()
 	level.set_physics_process(false)
 	var world: RopeWorld = level.world
 	var red: Rope = world.ropes[0]
@@ -263,7 +274,7 @@ func _test_default_level() -> void:
 
 func _test_taps() -> void:
 	print("Taps do nothing")
-	level.load_level(0)
+	_load_hand_level()
 	level.set_physics_process(false)
 	var world: RopeWorld = level.world
 	_steps(30)
@@ -296,7 +307,7 @@ func _test_taps() -> void:
 
 func _test_taut() -> void:
 	print("Fixed length")
-	level.load_level(0)
+	_load_hand_level()
 	level.set_physics_process(false)
 	var world: RopeWorld = level.world
 	var red: Rope = world.ropes[0]
@@ -463,7 +474,7 @@ func _test_pins_block_ropes() -> void:
 
 func _test_fast_drags_no_passthrough() -> void:
 	print("Fast drags never push a rope through another")
-	level.load_level(0)
+	_load_hand_level()
 	level.set_physics_process(false)
 	var world: RopeWorld = level.world
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -509,7 +520,7 @@ func _max_bend_degrees() -> float:
 
 func _test_smooth() -> void:
 	print("Smoothness")
-	level.load_level(0)
+	_load_hand_level()
 	level.set_physics_process(false)
 	var world: RopeWorld = level.world
 	_steps(60)
