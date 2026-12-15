@@ -220,7 +220,16 @@ func _scramble(number: int, recipe: Dictionary, seed: int) -> LevelData:
 	var goal: int = -1
 	if recipe.has("crossings"):
 		goal = rng.randi_range(int(recipe["crossings"][0]), int(recipe["crossings"][1]))
-	while not ends.is_empty():
+	var all_ends: Array[Vector2i] = ends.duplicate()
+	var refills: int = 0
+	while true:
+		if ends.is_empty():
+			# Under the window: move every end once more (at most twice), tangling it further.
+			if goal >= 0 and world.crossings.size() < int(recipe["crossings"][0]) and refills < 2:
+				refills += 1
+				ends = all_ends.duplicate()
+			else:
+				break
 		var pick: Vector2i = ends[rng.randi_range(0, ends.size() - 1)]
 		ends.erase(pick)
 		var rope: Rope = world.ropes[pick.x]
@@ -271,23 +280,36 @@ func _scramble(number: int, recipe: Dictionary, seed: int) -> LevelData:
 		var mid: Vector2 = from.lerp(target, 0.5) + Vector2(rng.randf_range(-60.0, 60.0), rng.randf_range(-60.0, 60.0))
 		_drag(pin, PackedVector2Array([mid, target]), false)
 		_steps(60)
+		# Already far past the window: the rest only adds crossings. Stop this try early.
+		if goal >= 0 and world.crossings.size() > int(recipe["crossings"][1]) + 2:
+			return null
 
 		_trace("scramble rope %d end %d" % [pick.x, pick.y], _names(ropes))
 		var route: PackedVector2Array = _route(ropes[pick.x])
 		var slot_at: Vector2 = route[0] if pick.y == 0 else route[route.size() - 1]
 		solution.push_front({"rope": pick.x, "end": pick.y, "path": PackedVector2Array([mid, slot_at])})
-	# A pin that stopped short on a slot (rope taut) is nudged off it, trying 8 directions.
-	for pin in world.pins:
-		for sl in slot_list:
-			var at: Vector2 = sl["at"]
-			if pin.position.distance_to(at) >= Slot.SNAP_RADIUS + 5.0:
+	# A pin left on a slot or bunched against another pin (a taut rope stopped it short) is
+	# moved to a spot that is clear of every slot and pin, trying a ring of directions at
+	# growing distances. Up to 3 sweeps, since moving one pin can crowd another.
+	for _sweep in 3:
+		var moved: bool = false
+		for pin in world.pins:
+			if _pin_clear(pin, slot_list):
 				continue
-			var base: float = (pin.position - at).angle() if pin.position != at else 0.0
-			for d in 8:
-				var dir: Vector2 = Vector2.from_angle(base + TAU * d / 8.0)
-				_drag(pin, PackedVector2Array([(at + dir * (Slot.SNAP_RADIUS + 35.0)).clamp(area.position, area.end)]), false)
-				if pin.position.distance_to(at) >= Slot.SNAP_RADIUS + 5.0:
+			moved = true
+			var offset: float = rng.randf() * TAU
+			var fixed: bool = false
+			for radius in [70.0, 110.0, 150.0]:
+				for d in 12:
+					var target2: Vector2 = (pin.position + Vector2.from_angle(offset + TAU * d / 12.0) * radius).clamp(area.position, area.end)
+					_drag(pin, PackedVector2Array([target2]), false)
+					if _pin_clear(pin, slot_list):
+						fixed = true
+						break
+				if fixed:
 					break
+		if not moved:
+			break
 	_settle()
 
 	var data: LevelData = LevelData.new()
@@ -307,6 +329,17 @@ func _scramble(number: int, recipe: Dictionary, seed: int) -> LevelData:
 		data.crossings.append({"over": world.ropes.find(c.top), "under": world.ropes.find(c.bottom()), "at": c.point})
 	data.solution = solution
 	return data
+
+
+## True if `pin` is clear of every slot and every other pin, with a margin for drift.
+func _pin_clear(pin: Pin, slot_list: Array[Dictionary]) -> bool:
+	for sl in slot_list:
+		if (sl["at"] as Vector2).distance_to(pin.position) < Slot.SNAP_RADIUS + 5.0:
+			return false
+	for other in level.world.pins:
+		if other != pin and other.position.distance_to(pin.position) < MIN_PIN_GAP + 5.0:
+			return false
+	return true
 
 
 ## How many segments of other ropes the straight line a..b crosses (a cheap guess at

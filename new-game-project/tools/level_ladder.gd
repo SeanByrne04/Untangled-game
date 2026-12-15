@@ -103,10 +103,10 @@ static func plan(n: int) -> Dictionary:
 	elif p["breather"]:
 		lo = maxi(lo - 2, 3)
 	p["crossings"] = [lo, lo + 3]
-	# Past level 60 the ropes and pins are what make levels hard: 6+ crossings on 5-6 ropes almost
+	# Past level 60 the ropes and pins are what make levels hard: 8+ crossings on 5-6 ropes almost
 	# never scramble to a solvable level (about 1 in 100 tries; 3 crossings about 1 in 5).
 	if n > 60:
-		p["crossings"] = [3, 5]
+		p["crossings"] = [3, 7]
 	p["difficulty"] = clampi(1 + n / 10, 1, 10)
 	if p["breather"] or (since >= 1 and since <= 3):
 		p["difficulty"] = maxi(p["difficulty"] - 1, 1)
