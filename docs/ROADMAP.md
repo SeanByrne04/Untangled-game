@@ -74,10 +74,11 @@ Levels 6-100 must be regenerated after these tasks. `docs/design.md` and the pin
   - A dragged end only ever passes over; the lower rope can't pull its end out. Wraps are kept open (`WRAP_GAP`). Tested up to 2 wraps between 2 ropes; dense stacks and very short tails are not proven. Recorded level solutions no longer replay (threading): new ones are needed for levels 1-5, and 6-100 are regenerated in 3B.7.
 - [ ] 3B.6 Harder shapes: more crossings, and solved states that are not just straight lines. Solved ropes should wrap around pins (using anchors), so the answer is not obvious at a glance. Update the generator's layouts and crossing windows to match.
 - [ ] 3B.7 Introduce each new mechanic one at a time in the level ladder (milestone plus easy levels), then regenerate all ladder levels.
-  - **Paused 14 Dec 2026.** 47 of 100 levels exist: 1-28, 33, 37-42, 45, 47-52, 57-60, 77. Each was solve-checked, by the generator or by replaying its stored solution. Missing: 29-32, 34-36, 43-44, 46, 53-56, 61-76, 78-100.
-  - To resume (from the repo root), run `godot --headless --path new-game-project -s res://tools/scramble_level.gd -- --ladder --from=29 --to=100 --tries=150`. It only makes missing levels (no `--redo`). Running several ranges in parallel is much faster.
-  - Crossing targets are deliberately low (`tools/level_ladder.gd`); level 5 is set to 7-9. The high six-rope levels may still fail and need lower targets.
-  - Until the gaps are filled, the game numbers levels by their order in the folder, so level 33 shows as 29.
+  - **Paused 15 Dec 2026.** 76 of 100 levels exist and each replays to a solve. Missing: 61, 64, 66, 67, 69, 70, 72-74, 79, 81, 82, 83-89, 94, 96-99.
+  - Levels 61, 70, 74, 79 and 83 were generated but their stored solution did not replay in the game (stable, twice); regenerating with the same seeds gives the same bad file. Retrying with more tries stalled (3 levels in 110 minutes, all of them these bad ones). Most failed tries are pins starting bunched or on a slot.
+  - To resume, first change how seeds are chosen in `tools/scramble_level.gd` (a new seed base per run) or lower the crossing targets in `tools/level_ladder.gd`, then run `godot --headless --path new-game-project -s res://tools/scramble_level.gd -- --ladder --from=61 --to=99 --tries=150` (it only makes missing levels). Replay every new level before committing (the smoke test with `--all-levels`).
+  - The generator's own "solves" check is looser than the in-game replay. Making them agree would fix the bad files for good.
+  - Until the gaps are filled, the game numbers levels by their order in the folder.
 - **GATE 3B** - Sean tries each new mechanic and checks speed on his laptop and phone.
 
 ## Phase 4 - Level generator and 100 levels
