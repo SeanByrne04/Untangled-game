@@ -74,10 +74,11 @@ Levels 6-100 must be regenerated after these tasks. `docs/design.md` and the pin
   - A dragged end only ever passes over; the lower rope can't pull its end out. Wraps are kept open (`WRAP_GAP`). Tested up to 2 wraps between 2 ropes; dense stacks and very short tails are not proven. Recorded level solutions no longer replay (threading): new ones are needed for levels 1-5, and 6-100 are regenerated in 3B.7.
 - [ ] 3B.6 Harder shapes: more crossings, and solved states that are not just straight lines. Solved ropes should wrap around pins (using anchors), so the answer is not obvious at a glance. Update the generator's layouts and crossing windows to match.
 - [ ] 3B.7 Introduce each new mechanic one at a time in the level ladder (milestone plus easy levels), then regenerate all ladder levels.
-  - **Paused 15 Dec 2026.** 76 of 100 levels exist and each replays to a solve. Missing: 61, 64, 66, 67, 69, 70, 72-74, 79, 81, 82, 83-89, 94, 96-99.
-  - Levels 61, 70, 74, 79 and 83 were generated but their stored solution did not replay in the game (stable, twice); regenerating with the same seeds gives the same bad file. Retrying with more tries stalled (3 levels in 110 minutes, all of them these bad ones). Most failed tries are pins starting bunched or on a slot.
-  - To resume, first change how seeds are chosen in `tools/scramble_level.gd` (a new seed base per run) or lower the crossing targets in `tools/level_ladder.gd`, then run `godot --headless --path new-game-project -s res://tools/scramble_level.gd -- --ladder --from=61 --to=99 --tries=150` (it only makes missing levels). Replay every new level before committing (the smoke test with `--all-levels`).
-  - The generator's own "solves" check is looser than the in-game replay. Making them agree would fix the bad files for good.
+  - **Paused 15 Dec 2026.** 80 of 100 levels exist; each replays to a solve. Missing: 64, 66, 67, 69, 70, 72-74, 81, 82, 84-88, 94, 96-99.
+  - Fixed: the generator and smoke test decided "settled" one frame apart, so some generated levels did not replay. The generator now settles like the smoke test and also checks on a fresh Level (`--verify=N` re-checks an existing level).
+  - Yield is the problem: levels past 60 have 5-6 ropes, and only about 1 in 12 scrambles that reach the solve check pass it; over half miss the crossing window or start with pins bunched or on a slot. Past level 60 the plan is now 3-5 crossings (`tools/level_ladder.gd`). One level per ~40 minutes across 7 parallel batches.
+  - To resume: `godot --headless --path new-game-project -s res://tools/scramble_level.gd -- --ladder --from=64 --to=99 --tries=150 --seed=1100` (new seed base each run; only makes missing levels; run several ranges in parallel). Better first: stop wasting tries (aim the scramble at the crossing window, nudge bunched pins apart) or lower the late-level rope count.
+  - Replay every new level before committing (the smoke test with `--all-levels`).
   - Until the gaps are filled, the game numbers levels by their order in the folder.
 - **GATE 3B** - Sean tries each new mechanic and checks speed on his laptop and phone.
 
