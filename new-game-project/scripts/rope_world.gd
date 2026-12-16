@@ -1489,7 +1489,7 @@ func _update_pair_crossings(a: Rope, b: Rope) -> void:
 			c.point = _hit_p[best]
 		elif _slid_off_end(c):
 			c.dead = true
-		elif held_pin != null and c.top == held_pin.rope and held_pin.rope.is_segment_lifted(c.segment_of(held_pin.rope)):
+		elif held_pin != null and c.top == held_pin.rope and _in_held_tail(c.segment_of(held_pin.rope), track):
 			# Lost at the held pin's lifted tip with the held rope on top: the end has slid
 			# off over the other rope, and its slack follows over the top.
 			_start_under_pass(c, true)
@@ -1526,6 +1526,14 @@ func _remove_dead_crossings() -> void:
 		if crossings[k].dead:
 			crossings.remove_at(k)
 		k -= 1
+
+
+## True if segment `seg` of the held rope is within `reach` segments of its lifted end. A
+## fast pull can jump a short tail clean off the other rope before the tip itself loses it.
+func _in_held_tail(seg: int, reach: int) -> bool:
+	var rope: Rope = held_pin.rope
+	var from_end: int = seg if rope.end_index_of(held_pin) == 0 else rope.segment_count() - 1 - seg
+	return from_end < LIFT_POINTS + reach
 
 
 ## Index into the _hit arrays of the unclaimed intersection nearest to crossing c, or -1.
@@ -1650,13 +1658,81 @@ func _update_under_passes(a: Rope, b: Rope) -> void:
 		elif not _pin_is_moving(u.rope.pin_start) and not _pin_is_moving(u.rope.pin_end) \
 				and _rope_speed(u.rope) < SETTLE_SPEED:
 			# Let go part-way through and come to rest: whatever still lies under (or over)
-			# the other rope is an ordinary crossing now.
+			# the other rope is an ordinary crossing now - unless it is only a free loop lying on
+			# top, which slides the rest of the way off.
+			if u.on_top and _slide_loop_off(u, hits, a):
+				under_passes.erase(u)
+				continue
 			for h in hits:
 				var i: int = _hit_i[h]
 				var j: int = _hit_j[h]
 				if not _near_crossing(a, i, b, j, overlap_range(a, b)):
 					crossings.append(Crossing.new(a, i, b, j, u.rope if u.on_top else u.over, _hit_p[h]))
 			under_passes.erase(u)
+
+
+## A rope let go while its pulled-back loop still lies over `u.over`: the loop crosses it
+## twice with nothing inside, so nothing holds it. Moves the loop back to the near side.
+## `hits` are its two intersections (indices into the _hit arrays; `a` is the _hit_i rope).
+## False (leaving it alone) if it isn't a simple loop or a pin or rope lies inside it.
+func _slide_loop_off(u: UnderPass, hits: PackedInt32Array, a: Rope) -> bool:
+	if hits.size() != 2:
+		return false
+	var rope: Rope = u.rope
+	var over: Rope = u.over
+	var seg: PackedInt32Array = PackedInt32Array()
+	var other: PackedInt32Array = PackedInt32Array()
+	for h in hits:
+		seg.append(_hit_i[h] if rope == a else _hit_j[h])
+		other.append(_hit_j[h] if rope == a else _hit_i[h])
+	var first: int = 0 if seg[0] < seg[1] else 1
+	var from: int = seg[first]
+	var to: int = seg[1 - first]
+	if to <= from:
+		return false
+	for c in crossings:
+		if (c.rope_a == rope or c.rope_b == rope) and c.segment_of(rope) >= from and c.segment_of(rope) <= to:
+			return false
+	var area: PackedVector2Array = PackedVector2Array([_hit_p[hits[first]]])
+	for i in range(from + 1, to + 1):
+		area.append(_pt(rope, i))
+	area.append(_hit_p[hits[1 - first]])
+	var o_from: int = other[1 - first]
+	var o_to: int = other[first]
+	for j in range(o_from + 1, o_to + 1) if o_from < o_to else range(o_from, o_to, -1):
+		area.append(_pt(over, j))
+	for pin in pins + anchors:
+		if Geometry2D.is_point_in_polygon(pin.position, area):
+			return false
+	for third in ropes:
+		if third == rope or third == over:
+			continue
+		for i in third.point_count():
+			if Geometry2D.is_point_in_polygon(_pt(third, i), area):
+				return false
+	var near: Vector2 = _pt(rope, from)
+	var keep: float = (rope.thickness + over.thickness) * 0.5 + COLLISION_MARGIN + 2.0
+	for i in range(from + 1, to + 1):
+		var at: Vector2 = _pt(rope, i)
+		var best: Vector2 = Vector2.ZERO
+		var along: Vector2 = Vector2.ZERO
+		var best_d: float = INF
+		for j in over.segment_count():
+			var q: Vector2 = Geometry2D.get_closest_point_to_segment(at, _pt(over, j), _pt(over, j + 1))
+			if q.distance_squared_to(at) < best_d:
+				best_d = q.distance_squared_to(at)
+				best = q
+				along = _pt(over, j + 1) - _pt(over, j)
+		var side: Vector2 = along.normalized().orthogonal()
+		if side.dot(near - best) < 0.0:
+			side = -side
+		var p: int = rope.first + i
+		_pos[p] = best + side * keep
+		_prev[p] = _pos[p]
+		rope.points[i] = _pos[p]
+	_wake_for(rope)
+	_wake_for(over)
+	return true
 
 
 ## True while any segment of the passing loop is still within rope thickness of `over`

@@ -40,6 +40,7 @@ func _run() -> void:
 	_test_drag_over_makes_top()
 	_test_pull_back_over_releases()
 	_test_no_sideways_escape()
+	_test_pull_back_leaves_nothing_caught()
 	_test_win()
 	_test_pins_block_ropes()
 	_test_fast_drags_no_passthrough()
@@ -381,6 +382,25 @@ func _test_pull_back_over_releases() -> void:
 	_steps(60)
 	_check(world.crossings.is_empty(), "red's end passes back over blue and the crossing is released (left %d: %s)" % [world.crossings.size(), _crossing_top_names()])
 	_check(world.under_passes.is_empty(), "red's slack has slid off blue")
+
+
+## Playtest bug (15 Dec): an end pulled back over the rope it lay on stayed caught - either a
+## free slack loop was kept as two crossings, or a short tail left a phantom crossing.
+func _test_pull_back_leaves_nothing_caught() -> void:
+	print("An end pulled back over a rope is never left caught")
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	for seed in [5, 6, 17, 28, 33]:
+		rng.seed = seed
+		rng.randf_range(200, 520)  # unused draws: keep the recorded cases' numbers
+		rng.randf_range(440, 540)
+		var from: Vector2 = Vector2(rng.randf_range(200, 520), rng.randf_range(640, 800))
+		_load([
+			{"color": RED, "path": PackedVector2Array([Vector2(100, 600), Vector2(620, 600)]), "height": 2.0},
+			{"color": BLUE, "path": PackedVector2Array([Vector2(rng.randf_range(150, 570), 250), from]), "height": 3.0},
+		])
+		_drag(_pin_near(from), [Vector2(rng.randf_range(150, 570), rng.randf_range(380, 540))] as Array[Vector2])
+		_steps(90)
+		_check(level.world.crossings.is_empty(), "case %d: released (%d crossings left)" % [seed, level.world.crossings.size()])
 
 
 func _test_no_sideways_escape() -> void:
