@@ -14,6 +14,8 @@ enum State { RISING, STOPPED, TETHERED }
 
 var state: State = State.RISING
 var _retry: int = 0
+var _swinging: bool = false
+var _swing_wait: int = 0
 
 
 func on_grab() -> void:
@@ -31,12 +33,16 @@ func on_snapped() -> void:
 
 
 func on_blocked() -> void:
+	if _swinging:
+		_swinging = false
+		_swing_wait = RETRY_FRAMES
+		return
 	state = State.TETHERED
 	_retry = 0
 
 
 func is_self_moving() -> bool:
-	return state == State.RISING and not held and slot == null
+	return (state == State.RISING or _swinging) and not held and slot == null
 
 
 func physics_step(delta: float) -> void:
@@ -44,6 +50,7 @@ func physics_step(delta: float) -> void:
 		return
 	match state:
 		State.TETHERED:
+			_swing(delta)
 			_retry += 1
 			if _retry >= RETRY_FRAMES:
 				_start_rising()
@@ -60,7 +67,17 @@ func physics_step(delta: float) -> void:
 		state = State.STOPPED
 
 
+func _swing(delta: float) -> void:
+	_swing_wait = maxi(0, _swing_wait - 1)
+	var dir: Vector2 = swing_dir(Vector2.UP) if _swing_wait == 0 else Vector2.ZERO
+	_swinging = dir != Vector2.ZERO
+	if _swinging:
+		var step: float = RISE_SPEED * delta * dir.length()
+		self_target = position + dir.normalized() * world.clearance(self, dir.normalized(), step)
+
+
 func _start_rising() -> void:
+	_swinging = false
 	if slot != null:
 		return
 	state = State.RISING

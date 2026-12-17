@@ -54,6 +54,23 @@ func is_self_moving() -> bool:
 	return false
 
 
+## Pendulum motion for a pin pulled toward `gravity` while its own rope is taut: the part of
+## gravity across the rope (from a few points in from this end - towards the other pin, or
+## towards whatever the rope is wrapped round). ZERO once it hangs straight.
+func swing_dir(gravity: Vector2) -> Vector2:
+	var rope_end: int = rope.end_index_of(self)
+	var inward: int = mini(4, rope.point_count() - 1)
+	var along: Vector2 = (rope.points[inward if rope_end == 0 else rope.point_count() - 1 - inward] - position).normalized()
+	if along.dot(gravity) > 0.2:
+		return Vector2.ZERO  # the rope doesn't hold it back
+	var across: Vector2 = gravity - along * along.dot(gravity)
+	if across.length() < 0.12:
+		return Vector2.ZERO
+	# Partly inward too: a taut rope pressed on a fixed pin sits at its stretch limit, and a
+	# purely sideways step would be refused.
+	return across + along * 0.35
+
+
 ## Its rope was too taut to let the pin reach self_target this substep.
 func on_blocked() -> void:
 	pass

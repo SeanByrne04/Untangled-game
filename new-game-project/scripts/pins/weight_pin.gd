@@ -13,6 +13,8 @@ const MAX_FALL_SPEED: float = 540.0
 const LOAD_PUSH: float = 0.5
 ## A hanging weight (rope taut) tries to fall again this often (frames).
 const RETRY_FRAMES: int = 20
+## Frames before a refused swing step is tried again.
+const SWING_WAIT: int = 2
 const HAPTIC_MS: int = 25
 
 enum State { FALLING, ON_ROPE, LANDED, HANGING }
@@ -20,6 +22,8 @@ enum State { FALLING, ON_ROPE, LANDED, HANGING }
 var state: State = State.FALLING
 var _speed: float = 0.0
 var _retry: int = 0
+var _swinging: bool = false
+var _swing_wait: int = 0
 
 
 func on_grab() -> void:
@@ -39,14 +43,19 @@ func on_snapped() -> void:
 
 
 func on_blocked() -> void:
-	# Its own rope is taut: it hangs.
+	# Its own rope is taut: it hangs, and swings from there.
+	if _swinging:
+		_swinging = false
+		_swing_wait = SWING_WAIT
+		_speed = 0.0  # try again soon with a small step
+		return
 	state = State.HANGING
 	_speed = 0.0
 	_retry = 0
 
 
 func is_self_moving() -> bool:
-	return state == State.FALLING and not held and slot == null
+	return (state == State.FALLING or _swinging) and not held and slot == null
 
 
 func physics_step(delta: float) -> void:
@@ -54,6 +63,7 @@ func physics_step(delta: float) -> void:
 		return
 	match state:
 		State.HANGING:
+			_swing(delta)
 			_retry += 1
 			if _retry >= RETRY_FRAMES:
 				_start_falling()
@@ -79,7 +89,20 @@ func physics_step(delta: float) -> void:
 		_speed = 0.0
 
 
+func _swing(delta: float) -> void:
+	_swing_wait = maxi(0, _swing_wait - 1)
+	var dir: Vector2 = swing_dir(Vector2.DOWN) if _swing_wait == 0 else Vector2.ZERO
+	_swinging = dir != Vector2.ZERO
+	if not _swinging:
+		_speed = 0.0
+		return
+	_speed = minf(_speed + GRAVITY * delta * dir.length(), MAX_FALL_SPEED)
+	var step: float = _speed * delta
+	self_target = position + dir.normalized() * world.clearance(self, dir.normalized(), step)
+
+
 func _start_falling() -> void:
+	_swinging = false
 	if slot != null:
 		return
 	state = State.FALLING

@@ -51,6 +51,7 @@ func _run() -> void:
 	_test_hook_bend_shows()
 	_test_lower_rope_stays_caught()
 	_test_weight_pin()
+	_test_weight_swings()
 	_test_balloon_pin()
 	_test_sticky_pin()
 	_test_elastic_rope()
@@ -765,6 +766,21 @@ func _test_weight_pin() -> void:
 	level.set_physics_process(false)
 	_check(w.slot == slot, "falling onto a free slot locks it in")
 
+
+
+## Playtest bug (17 Dec): a weight held out level from a fixed pin by its taut rope stayed
+## in the air instead of swinging down under the pin.
+func _test_weight_swings() -> void:
+	print("A hanging weight swings down")
+	var stud: Vector2 = Vector2(300, 500)
+	level.build_from_specs([
+		{"color": RED, "path": PackedVector2Array([Vector2(264, 760), Vector2(264, 470), Vector2(300, 464), Vector2(520, 464)]),
+			"pins": PackedStringArray(["fixed", "weight"])},
+	], [] as Array[Dictionary], PackedVector2Array([stud]))
+	level.set_physics_process(false)
+	var pin: Pin = level.world.ropes[0].pin_end
+	_steps(400)
+	_check(pin.position.y > stud.y + 100.0 and absf(pin.position.x - stud.x) < 110.0, "the weight swings down under the pin (at %s)" % pin.position.round())
 
 
 func _test_balloon_pin() -> void:
