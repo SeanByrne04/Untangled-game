@@ -1,125 +1,121 @@
 class_name LevelLadder
 extends RefCounted
 ## The level ladder (roadmap 4.3/4.4): what each level number gets - rope count, which pin
-## and rope types, which layout ideas, how many starting crossings - and a random solved
-## layout for it. Used by tools/scramble_level.gd --ladder. Tune here, then regenerate.
+## and rope types, fixed pins (anchors), which solved shapes, how many starting crossings -
+## and a random solved layout for it. Used by tools/scramble_level.gd --ladder.
+## Tune here, then regenerate.
 ##
-## New ideas come one at a time, spaced out (design.md, level-generator skill):
-## - a pin milestone every 15 levels (15 weight, 30 balloon, 45 sticky, 60 elastic rope;
-##   75 and 90 wait for pin types #5/#6), a little easier, with 3 ropes;
-## - the 3 levels after a milestone are easy and use the new type;
-## - every 10th level (not a milestone) is a breather;
-## - other new ideas (short ropes, free slots, more ropes, edge routes, mixing types) each
-##   get their own level, never next to a milestone or another new idea.
+## - New types come early (INTRO). The level right after each intro uses only that type.
+## - From then on types are mixed, including special pins on elastic ropes.
+## - Solved shapes are not straight lines: curves, U bends nested round other ropes, ropes
+##   lying close side by side, and ropes hooked round fixed pins.
 
-const FIRST_GENERATED: int = 6
+const FIRST_GENERATED: int = 1
 const LAST: int = 100
-const MILESTONES: Dictionary = {15: "weight", 30: "balloon", 45: "sticky", 60: "elastic", 75: "tbd5", 90: "tbd6"}
-## Level where each layout or count idea first appears.
-const IDEAS: Dictionary = {
-	6: "short ropes (two slots on the same side)",
-	11: "slots anywhere (sides and middle)",
-	22: "5 ropes",
-	26: "a rope routed round the board edge",
-	37: "weight and balloon pins together",
-	52: "6 ropes",
-	67: "every pin type mixed",
-}
+## Level where each type first appears.
+const INTRO: Dictionary = {4: "fixed", 10: "weight", 20: "balloon", 30: "elastic", 40: "sticky"}
 const COLOR_ORDER: Array[String] = ["red", "blue", "green", "yellow", "purple", "orange"]
-const TOP_Y: Vector2 = Vector2(150, 260)
-const BOTTOM_Y: Vector2 = Vector2(980, 1090)
+const TOP_Y: Vector2 = Vector2(150, 300)
+const BOTTOM_Y: Vector2 = Vector2(940, 1090)
 const X_RANGE: Vector2 = Vector2(80, 640)
+const Y_FLIP: float = 1240.0
+const X_FLIP: float = 720.0
 ## Minimum gap between two solved routes, and between a slot and another route.
-const ROUTE_GAP: float = 120.0
-const SLOT_GAP: float = 90.0
+const ROUTE_GAP: float = 75.0
+const SLOT_GAP: float = 72.0
+## How far a solved route keeps from a fixed pin (rope half-width + pin radius + room).
+const ANCHOR_GAP: float = 58.0
+## Fixed pins in a wall: closer than a pin's width, so no rope passes between them.
+const WALL_SPACING: float = 52.0
 
 
 ## The plan for level `n`: {ropes, types: Array[String] (special pin types in use, newest
-## first), special_ends, elastic_ropes, short, free, edge, crossings: [lo, hi], difficulty,
-## milestone: String ("" if none), idea: String ("" if none), breather: bool}.
+## first), special_ends, elastic_ropes, anchors, hooks, all: String (type every pin or rope
+## uses, "" if none), crossings: [lo, hi], difficulty, idea: String ("" if none)}.
 static func plan(n: int) -> Dictionary:
-	var p: Dictionary = {"ropes": 3, "types": [], "special_ends": 0, "elastic_ropes": 0, "short": n >= 6,
-		"free": n >= 11, "edge": n >= 26, "milestone": MILESTONES.get(n, ""), "idea": IDEAS.get(n, ""),
-		"breather": n % 10 == 0 and not MILESTONES.has(n)}
-	# Rope count.
+	var p: Dictionary = {"ropes": 3, "types": [], "special_ends": 0, "elastic_ropes": 0, "anchors": 0, "hooks": 0,
+		"all": "", "idea": INTRO.get(n, ""), "kinds": 0}
 	var ropes: int = 3
 	if n >= 8:
 		ropes = 4
-	if n >= 22:
+	if n >= 20:
 		ropes = 5
-	if n >= 52:
+	if n >= 60 and n % 2 == 0:
 		ropes = 6
-	# Pin and rope types unlocked so far (newest first).
+	# Types unlocked so far, newest first.
 	var unlocked: Array[String] = []
-	for m in [60, 45, 30, 15]:
+	for m in [40, 30, 20, 10]:
 		if n >= m:
-			unlocked.append(MILESTONES[m])
-	var since: int = n - _last_milestone(n)
-	var newest: String = unlocked[0] if not unlocked.is_empty() else ""
-	if p["milestone"] != "":
-		ropes = 3
-	elif since >= 1 and since <= 3 and newest != "":
-		ropes = maxi(ropes - 1, 3)
-	if p["breather"]:
-		ropes = maxi(ropes - 1, 3)
+			unlocked.append(INTRO[m])
+	var all_type: String = ""
+	if INTRO.has(n - 1):
+		all_type = INTRO[n - 1]  # the level after an intro uses only that type
+	var intro: bool = INTRO.has(n)
+	if intro or all_type != "":
+		ropes = 3 if n < 20 else 4
 	p["ropes"] = ropes
-	# Which types this level uses: the newest one from its milestone on; older ones join
-	# from the "mixed" ideas (37: weight+balloon, 67: all).
+	p["all"] = all_type
+	# Fixed pins: one on level 4, then more as levels go on; the level after the intro hooks every rope.
+	var anchors: int = 0
+	if n >= 4:
+		anchors = 1 + n / 30
+		if n % 3 == 0 and n > 6:
+			anchors += 1
+		anchors = mini(anchors, 4)
+	if all_type == "fixed":
+		anchors = 3
+	p["anchors"] = anchors
+	# At most 2 hooked ropes: three hooks side by side don't fit the board's width.
+	p["hooks"] = mini(mini(anchors, ropes - 1), 2) if all_type != "fixed" else 2
+	# Which special types this level uses (the newest always, once it is introduced).
 	var types: Array[String] = []
-	if newest != "" and newest != "tbd5" and newest != "tbd6":
-		types.append(newest)
-	if n >= 37 and n < 45 and not types.has("weight"):
-		types.append("weight")
-	if n >= 67:
-		for t in ["weight", "balloon", "sticky", "elastic"]:
-			if not types.has(t) and n % 3 == ["weight", "balloon", "sticky", "elastic"].find(t) % 3:
+	var specials: Array[String] = []
+	for t in unlocked:
+		if t != "fixed" and t != "elastic":
+			specials.append(t)
+	if all_type != "" and all_type != "fixed":
+		types.append(all_type)
+	elif intro and INTRO[n] != "fixed":
+		types.append(INTRO[n])
+	elif n > 10:
+		# A seeded mix: the newest type most often, older ones now and then.
+		for k in unlocked.size():
+			var t: String = unlocked[k]
+			if t == "fixed":
+				continue
+			if k == 0 or (n + k * 3) % 4 != 0:
 				types.append(t)
-	if n >= 45 and n < 67 and n % 4 == 0 and since > 3 and p["idea"] == "" and not types.has("weight"):
-		types.append("weight")  # an old friend now and then, never on a level with something new
-	if p["milestone"] != "":
-		# A milestone shows only its own new type (none yet for the #5/#6 placeholders).
-		types.clear()
-		if not p["milestone"].begins_with("tbd"):
-			types.append(p["milestone"])
-	p["types"] = types
-	var pin_types: int = 0
+	var pin_types: Array[String] = []
 	for t in types:
 		if t != "elastic":
-			pin_types += 1
-	if p["milestone"] in ["weight", "balloon", "sticky"]:
-		p["special_ends"] = 2
-	elif pin_types > 0:
-		p["special_ends"] = clampi(1 + since / 6, 1, 3) + (1 if pin_types > 1 else 0)
-	if types.has("elastic"):
-		p["elastic_ropes"] = 1 if p["milestone"] == "elastic" or since <= 3 or n >= 67 else 1 + int(n % 2 == 0)
-	# Starting crossings: rises slowly with the level; easier on milestones, the levels
-	# right after them and breathers.
-	# Low on purpose: with over-only ropes, denser tangles rarely scramble to a solvable level.
-	var lo: int = clampi(int(round(2.0 + 0.05 * float(n))), 3, ropes + 1)
-	if p["milestone"] != "":
+			pin_types.append(t)
+	p["types"] = types
+	var special_ends: int = 0
+	if all_type != "" and all_type != "fixed" and all_type != "elastic":
+		special_ends = ropes * 2
+	elif intro and not pin_types.is_empty():
+		special_ends = 2
+	elif not pin_types.is_empty():
+		special_ends = clampi(1 + n / 12, 1, 5)
+	p["special_ends"] = special_ends
+	if all_type == "elastic":
+		p["elastic_ropes"] = ropes
+	elif types.has("elastic"):
+		p["elastic_ropes"] = 1 if intro else clampi(1 + n / 25, 1, 3)
+	# Starting crossings: rise with the level; the intro levels are a little easier.
+	var lo: int = 3 + n / 16
+	if intro:
 		lo = 3
-	elif since >= 1 and since <= 3 and newest != "":
-		lo = maxi(lo - 3, 3)
-	elif p["breather"]:
-		lo = maxi(lo - 2, 3)
 	p["crossings"] = [lo, lo + 3]
-	# Past level 60 the ropes and pins are what make levels hard: 8+ crossings on 5-6 ropes almost
-	# never scramble to a solvable level (about 1 in 100 tries; 3 crossings about 1 in 5).
-	if n > 60:
-		p["crossings"] = [3, 7]
 	p["difficulty"] = clampi(1 + n / 10, 1, 10)
-	if p["breather"] or (since >= 1 and since <= 3):
-		p["difficulty"] = maxi(p["difficulty"] - 1, 1)
-	# No new layout idea at a milestone or the levels right after one.
+	# Every fifth level from 6 has a wall of fixed pins between one rope's two slots, so that
+	# rope has no solution but to wrap round it.
+	p["wall"] = n >= 6 and n % 5 == 1 and not intro and all_type == ""
+	if p["wall"]:
+		p["anchors"] = 0
+		p["hooks"] = 0
+		p["crossings"] = [3, 6]
 	return p
-
-
-static func _last_milestone(n: int) -> int:
-	var last: int = -100
-	for m in MILESTONES:
-		if m <= n and m > last:
-			last = m
-	return last
 
 
 ## Star times [3-star, 2-star] (seconds) for a level: more ropes and crossings, more time.
@@ -129,10 +125,10 @@ static func star_times(ropes: int, crossings: int) -> Array[float]:
 
 
 ## A random solved layout for plan `p`: a recipe for scramble_level.gd {ropes: [{color,
-## route, pins, type}]}, or {} if no layout fitted (try another seed).
+## route, pins, type}], anchors: [[x, y]]}, or {} if no layout fitted (try another seed).
 static func layout(p: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
 	# Arranging is cheap (no physics): try many arrangements before giving up on a seed.
-	for _attempt in 60:
+	for _attempt in 80:
 		var out: Dictionary = _try_layout(p, rng)
 		if not out.is_empty():
 			return out
@@ -141,60 +137,58 @@ static func layout(p: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
 
 static func _try_layout(p: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
 	var routes: Array[PackedVector2Array] = []
+	var anchors: Array[Vector2] = []
 	var count: int = p["ropes"]
-	# Which kinds of rope: mostly long top-to-bottom ones, some short ones, free ones and an
-	# edge-routed one once those ideas are in.
+	var hooks: int = p["hooks"]
+	var gap: float = ROUTE_GAP if count <= 4 else ROUTE_GAP - 8.0
+	if p["wall"]:
+		var wall: Dictionary = _wall(rng)
+		routes.append(wall["route"])
+		anchors.append_array(wall["anchors"])
+	# Hooked ropes first (each wraps its own fixed pin), then free shapes, then the rest.
+	for _h in hooks:
+		var placed: bool = false
+		for _try in 300:
+			var hook: Dictionary = _hook(rng)
+			if _fits(hook["route"], routes, gap) and _clear_of_anchors(hook["route"], anchors, hook["anchor"]) \
+					and _anchor_clear(hook["anchor"], routes, anchors):
+				routes.append(hook["route"])
+				anchors.append(hook["anchor"])
+				placed = true
+				break
+		if not placed:
+			return {}
+	# Fixed pins that no rope hooks: placed where the other ropes must go round them.
+	var loose: int = int(p["anchors"]) - hooks
 	var kinds: Array[String] = []
-	for k in count:
-		kinds.append("long")
-	var extra: Array[String] = []
-	if p["short"]:
-		extra.append("short")
-	if p["free"]:
-		extra.append("free")
-	if p["edge"] and rng.randf() < 0.5:
-		kinds[0] = "edge"
-	# The level that introduces an idea always shows it.
-	if p["idea"].begins_with("short"):
-		kinds[count - 1] = "short"
-	elif p["idea"].begins_with("slots anywhere"):
-		kinds[count - 1] = "free"
-	elif p["idea"].begins_with("a rope routed"):
-		kinds[0] = "edge"
-	elif not extra.is_empty():
-		var swaps: int = rng.randi_range(0, mini(2, count - 2))
-		for _s in swaps:
-			kinds[rng.randi_range(1, count - 1)] = extra[rng.randi_range(0, extra.size() - 1)]
-	# Long ropes get evenly spread lanes (jittered), so 5-6 ropes still fit side by side.
-	var long_count: int = kinds.count("long")
-	var lane: int = 0
-	var gap: float = ROUTE_GAP if count <= 4 else (ROUTE_GAP - 20.0 if count == 5 else ROUTE_GAP - 35.0)
-	if kinds.has("edge"):
-		gap = ROUTE_GAP - 35.0
-	var lanes: Vector2 = X_RANGE
+	var kind_pool: Array[String] = ["curve", "curve", "u", "free", "long", "short"]
+	if p["idea"] != "":
+		kind_pool = ["curve", "long", "free"]
+	for k in count - routes.size():
+		kinds.append(kind_pool[rng.randi_range(0, kind_pool.size() - 1)])
 	for kind in kinds:
 		var placed: bool = false
-		var lane_x: float = -1.0
-		if kind == "long":
-			lane_x = lanes.x + (float(lane) + 0.5) * (lanes.y - lanes.x) / float(long_count)
-			lane += 1
 		for _try in 400:
 			var r: PackedVector2Array = _random_route(kind, rng)
-			if lane_x >= 0.0:
-				var x1: float = lane_x + rng.randf_range(-22.0, 22.0)
-				r = PackedVector2Array([Vector2(x1, r[0].y), Vector2(clampf(x1 + rng.randf_range(-40.0, 40.0), X_RANGE.x, X_RANGE.y), r[1].y)])
-			if _fits(r, routes, gap):
-				if kind == "edge":
-					# The edge rope takes one side; the long ropes share what's left.
-					if r[1].x < r[0].x:
-						lanes.x = r[0].x + 40.0
-					else:
-						lanes.y = r[0].x - 40.0
+			if _fits(r, routes, gap) and _clear_of_anchors(r, anchors, Vector2(-999, -999)):
 				routes.append(r)
 				placed = true
 				break
 		if not placed:
 			return {}
+	for _a in loose:
+		var placed: bool = false
+		for _try in 200:
+			var c: Vector2 = Vector2(rng.randf_range(160.0, 560.0), rng.randf_range(260.0, 980.0))
+			if _anchor_clear(c, routes, anchors):
+				anchors.append(c)
+				placed = true
+				break
+		if not placed:
+			return {}
+	# Flip the whole layout at random, so shapes face every way.
+	var flip_x: bool = rng.randf() < 0.5
+	var flip_y: bool = rng.randf() < 0.5
 	# Colours, pins and rope types.
 	var colors: Array[String] = COLOR_ORDER.slice(0, count)
 	_shuffle(colors, rng)
@@ -202,8 +196,19 @@ static func _try_layout(p: Dictionary, rng: RandomNumberGenerator) -> Dictionary
 	for k in count:
 		var pts: Array = []
 		for v in routes[k]:
-			pts.append([roundf(v.x), roundf(v.y)])
+			pts.append(_flip(v, flip_x, flip_y))
 		ropes.append({"color": colors[k], "route": pts, "pins": ["standard", "standard"], "type": "normal"})
+	var anchor_list: Array = []
+	for a in anchors:
+		anchor_list.append(_flip(a, flip_x, flip_y))
+	for rope in ropes:
+		for pt in [rope["route"][0], rope["route"][-1]]:
+			var slot_at: Vector2 = Vector2(pt[0], pt[1])
+			if not LevelData.SLOT_AREA.has_point(slot_at):
+				return {}
+			for a in anchor_list:
+				if Vector2(a[0], a[1]).distance_to(slot_at) < LevelData.SLOT_GAP:
+					return {}
 	var pin_types: Array[String] = []
 	for t in p["types"]:
 		if t != "elastic":
@@ -216,7 +221,7 @@ static func _try_layout(p: Dictionary, rng: RandomNumberGenerator) -> Dictionary
 	for e in mini(p["special_ends"], ends.size()):
 		if pin_types.is_empty():
 			break
-		# The newest type gets the first ends, so a milestone's ends are all the new pin.
+		# The newest type gets the first ends, so an intro level's ends are all the new pin.
 		var t: String = pin_types[0] if e < 2 or pin_types.size() == 1 else pin_types[e % pin_types.size()]
 		ropes[ends[e].x]["pins"][ends[e].y] = t
 	var elastic_left: int = p["elastic_ropes"]
@@ -225,10 +230,42 @@ static func _try_layout(p: Dictionary, rng: RandomNumberGenerator) -> Dictionary
 	for k in order:
 		if elastic_left <= 0:
 			break
-		if ropes[k]["pins"] == ["standard", "standard"]:
-			ropes[k]["type"] = "elastic"
-			elastic_left -= 1
-	return {"ropes": ropes}
+		ropes[k]["type"] = "elastic"
+		elastic_left -= 1
+	return {"ropes": ropes, "anchors": anchor_list}
+
+
+static func _flip(v: Vector2, flip_x: bool, flip_y: bool) -> Array:
+	return [roundf(X_FLIP - v.x if flip_x else v.x), roundf(Y_FLIP - v.y if flip_y else v.y)]
+
+
+## A wall of fixed pins from one side of the board, too tight to pass through, with one
+## rope's two slots on opposite sides of it: the only way is round the wall's free end.
+## Returns {route, anchors}.
+static func _wall(rng: RandomNumberGenerator) -> Dictionary:
+	var y: float = rng.randf_range(500.0, 740.0)
+	var anchors: Array[Vector2] = []
+	for k in rng.randi_range(6, 8):
+		anchors.append(Vector2(55.0 + WALL_SPACING * float(k), y))
+	var turn: float = anchors[-1].x + 80.0
+	var a: Vector2 = Vector2(rng.randf_range(110.0, 200.0), y - rng.randf_range(170.0, 300.0))
+	var b: Vector2 = Vector2(rng.randf_range(110.0, 200.0), y + rng.randf_range(170.0, 300.0))
+	return {"route": PackedVector2Array([a, Vector2(turn, y - 90.0), Vector2(turn, y + 90.0), b]), "anchors": anchors}
+
+
+## A rope hooked under a fixed pin: both ends above it, the rope dips round it. Returns
+## {route, anchor}.
+static func _hook(rng: RandomNumberGenerator) -> Dictionary:
+	var c: Vector2 = Vector2(rng.randf_range(220.0, 500.0), rng.randf_range(480.0, 800.0))
+	var left: float = rng.randf_range(90.0, 190.0)
+	var right: float = rng.randf_range(90.0, 190.0)
+	var up_l: float = rng.randf_range(190.0, 330.0)
+	var up_r: float = rng.randf_range(190.0, 330.0)
+	var dip: float = rng.randf_range(70.0, 100.0)
+	var route: PackedVector2Array = PackedVector2Array([
+		Vector2(c.x - left, c.y - up_l), Vector2(c.x - left * 0.75, c.y + dip * 0.2), Vector2(c.x - left * 0.35, c.y + dip),
+		Vector2(c.x + right * 0.35, c.y + dip), Vector2(c.x + right * 0.75, c.y + dip * 0.2), Vector2(c.x + right, c.y - up_r)])
+	return {"route": route, "anchor": c}
 
 
 static func _random_route(kind: String, rng: RandomNumberGenerator) -> PackedVector2Array:
@@ -236,10 +273,10 @@ static func _random_route(kind: String, rng: RandomNumberGenerator) -> PackedVec
 	var bottom: float = rng.randf_range(BOTTOM_Y.x, BOTTOM_Y.y)
 	match kind:
 		"short":
-			var y: float = top if rng.randf() < 0.5 else bottom
+			var y: float = rng.randf_range(TOP_Y.x, BOTTOM_Y.y)
 			var x: float = rng.randf_range(X_RANGE.x, X_RANGE.y - 200.0)
 			var w: float = rng.randf_range(170.0, 330.0)
-			return PackedVector2Array([Vector2(x, y), Vector2(minf(x + w, X_RANGE.y), y + rng.randf_range(-40.0, 40.0))])
+			return PackedVector2Array([Vector2(x, y), Vector2(minf(x + w, X_RANGE.y), y + rng.randf_range(-120.0, 120.0))])
 		"free":
 			for _i in 50:
 				var a: Vector2 = Vector2(rng.randf_range(X_RANGE.x, X_RANGE.y), rng.randf_range(TOP_Y.x, BOTTOM_Y.y))
@@ -247,12 +284,23 @@ static func _random_route(kind: String, rng: RandomNumberGenerator) -> PackedVec
 				if a.distance_to(b) > 260.0 and a.distance_to(b) < 700.0:
 					return PackedVector2Array([a, b])
 			return PackedVector2Array([Vector2(100, 400), Vector2(100, 800)])
-		"edge":
-			var left: bool = rng.randf() < 0.5
-			var ex: float = 70.0 if left else 650.0
-			var inward: float = 1.0 if left else -1.0
-			return PackedVector2Array([Vector2(ex + inward * rng.randf_range(90.0, 120.0), top), Vector2(ex, top + 130.0),
-				Vector2(ex, bottom - 130.0), Vector2(ex + inward * rng.randf_range(90.0, 120.0), bottom)])
+		"curve":
+			# An S or C bend: ends anywhere, with two bends in between.
+			var a: Vector2 = Vector2(rng.randf_range(X_RANGE.x, X_RANGE.y), rng.randf_range(TOP_Y.x, TOP_Y.y + 200.0))
+			var b: Vector2 = Vector2(rng.randf_range(X_RANGE.x, X_RANGE.y), rng.randf_range(BOTTOM_Y.x - 200.0, BOTTOM_Y.y))
+			var side: float = 1.0 if rng.randf() < 0.5 else -1.0
+			var m1: Vector2 = a.lerp(b, 0.33) + Vector2(side * rng.randf_range(60.0, 150.0), 0.0)
+			var m2: Vector2 = a.lerp(b, 0.66) + Vector2(side * rng.randf_range(-150.0, 150.0), 0.0)
+			return PackedVector2Array([a, m1.clamp(Vector2(X_RANGE.x, 0.0), Vector2(X_RANGE.y, 2000.0)),
+				m2.clamp(Vector2(X_RANGE.x, 0.0), Vector2(X_RANGE.y, 2000.0)), b])
+		"u":
+			# Both ends on one side, the rope bends away and back: other ropes nest inside it.
+			var x1: float = rng.randf_range(X_RANGE.x, X_RANGE.y - 220.0)
+			var w: float = rng.randf_range(180.0, 300.0)
+			var d: float = rng.randf_range(300.0, 650.0)
+			var y0: float = top
+			return PackedVector2Array([Vector2(x1, y0), Vector2(x1 + 20.0, y0 + d * 0.8), Vector2(x1 + w * 0.5, y0 + d),
+				Vector2(x1 + w - 20.0, y0 + d * 0.8), Vector2(x1 + w, y0)])
 		_:
 			var x1: float = rng.randf_range(X_RANGE.x, X_RANGE.y)
 			var x2: float = clampf(x1 + rng.randf_range(-160.0, 160.0), X_RANGE.x, X_RANGE.y)
@@ -269,6 +317,33 @@ static func _fits(r: PackedVector2Array, others: Array[PackedVector2Array], gap:
 				if end.distance_to(oend) < SLOT_GAP:
 					return false
 	return true
+
+
+## True if route `r` stays ANCHOR_GAP away from every fixed pin except `own` (the one it hooks).
+static func _clear_of_anchors(r: PackedVector2Array, anchors: Array[Vector2], own: Vector2) -> bool:
+	for a in anchors:
+		if a != own and _point_route_distance(a, r) < ANCHOR_GAP:
+			return false
+	return true
+
+
+## True if a fixed pin at `c` is clear of every route and of the other fixed pins.
+static func _anchor_clear(c: Vector2, routes: Array[PackedVector2Array], anchors: Array[Vector2]) -> bool:
+	for r in routes:
+		# Its own hook route passes below it at ANCHOR_GAP or more; any other route must keep clear too.
+		if _point_route_distance(c, r) < ANCHOR_GAP + 6.0:
+			return false
+	for a in anchors:
+		if a.distance_to(c) < 140.0:
+			return false
+	return true
+
+
+static func _point_route_distance(pt: Vector2, r: PackedVector2Array) -> float:
+	var best: float = INF
+	for i in range(1, r.size()):
+		best = minf(best, Geometry2D.get_closest_point_to_segment(pt, r[i - 1], r[i]).distance_to(pt))
+	return best
 
 
 static func _route_distance(a: PackedVector2Array, b: PackedVector2Array) -> float:

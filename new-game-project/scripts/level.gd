@@ -21,7 +21,9 @@ const ROPE_THICKNESS: float = 20.0
 const ELASTIC_THICKNESS: float = 16.0
 ## Slack on top of a rope's length: a level file's `auto` length is the two slots of the
 ## rope's colour furthest apart times this; authored levels use the solved route times this.
-const ROPE_SLACK: float = 1.05
+const ROPE_SLACK: float = 1.02
+## An elastic rope's solved route is this many times its rest length (max stretch is 1.5), so it has no spare slack.
+const ELASTIC_FIT: float = 1.35
 ## Star times (seconds) for layouts that aren't loaded from a file (tests, stress layout).
 const DEFAULT_STAR_TIMES: Array[float] = [60.0, 120.0]
 ## A touch only grabs a pin after the finger travels this far (px). Taps do nothing.
@@ -94,6 +96,14 @@ func _ready() -> void:
 	overlay.level = self
 	add_child(overlay)
 	_build_hud()
+	if OS.is_debug_build():
+		var editor: DevEditor = DevEditor.new()
+		editor.level = self
+		add_child(editor)
+		var dev: DevTools = DevTools.new()
+		dev.level = self
+		dev.editor = editor
+		_hud.add_child(dev)
 	load_level(0)
 	world.ghosted.connect(func(_rope: Rope) -> void: Sfx.play("drop"))
 
@@ -241,7 +251,9 @@ func apply_level_data(level_data: LevelData) -> void:
 		var length: float = r["length"]
 		var path: PackedVector2Array = r["path"]
 		specs.append({
-			"exact": length > 0.0 and path.size() == roundi(length / SEGMENT_LENGTH) + 1,
+			# An elastic rope's own points may be laid relaxed or stretched by ELASTIC_FIT.
+			"exact": length > 0.0 and (path.size() == roundi(length / SEGMENT_LENGTH) + 1
+					or (r["type"] == "elastic" and path.size() == roundi(length * ELASTIC_FIT / SEGMENT_LENGTH) + 1)),
 			"color": color,
 			"path": r["path"],
 			"length": level_data.rope_auto_length(r, ROPE_SLACK) if length <= 0.0 else length,
@@ -290,7 +302,9 @@ func toggle_stress_layout() -> void:
 
 ## (Re)builds the current layout (Reset).
 func build_level() -> void:
+	var keep: LevelData = data  # build_from_specs forgets it, which would stop a win after Reset counting
 	build_from_specs(_specs, _crossing_tops, _anchors)
+	data = keep
 
 
 ## Reset button / pause Restart: logs the abandoned attempt (debug builds) and restarts.
@@ -341,14 +355,20 @@ func build_from_specs(specs: Array[Dictionary], crossing_tops: Array[Dictionary]
 				rope.points[i] = path[i]
 				rope.heights[i] = 0.0
 		else:
+			# A hand-drawn elastic rope's path is its stretched route; `length` is the rest length.
+			var stretched: bool = spec.get("elastic", false) and spec.has("length")
 			if spec.has("length"):
-				path = fit_path(path, spec["length"])
+				path = fit_path(path, spec["length"] * (ELASTIC_FIT if stretched else 1.0))
 				# Scaling is about the centre; a fixed end must stay where the level put it.
 				var fixed: int = Array(spec.get("pins", [])).find("fixed")
 				if fixed >= 0:
 					var end: int = 0 if fixed == 0 else path.size() - 1
 					path = Transform2D(0.0, spec["path"][end] - path[end]) * path
 			rope = Rope.along_path(spec["color"], path, SEGMENT_LENGTH, ROPE_THICKNESS)
+			if spec.get("elastic", false):
+				# Laid stretched: the path is the solved route, the rest length is shorter.
+				rope.rest_length /= ELASTIC_FIT
+				rope.segment_length /= ELASTIC_FIT
 		var h: float = spec.get("height", 1.0)
 		var split: float = spec.get("height_from", 2.0)
 		var h_after: float = spec.get("height_after", h)
@@ -372,6 +392,12 @@ func build_from_specs(specs: Array[Dictionary], crossing_tops: Array[Dictionary]
 		var under: Rope = world.ropes[c["under"]]
 		if not world.set_crossing_top(over, under, c["at"]):
 			push_warning("no crossing of rope %d and rope %d near %s" % [c["over"], c["under"], c["at"]])
+	# A pin a level places on a slot of its colour starts locked in it, like one the player put there.
+	for pin in world.pins:
+		for slot in slots:
+			if pin.slot == null and slot.is_free() and slot.color == pin.color and slot.position.distance_to(pin.position) < 8.0:
+				pin.slot = slot
+				slot.occupant = pin
 	_update_hud()
 	queue_redraw()
 

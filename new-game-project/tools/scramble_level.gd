@@ -12,8 +12,8 @@ extends SceneTree
 
 const DT: float = 1.0 / 60.0
 const FRAMES_PER_WAYPOINT: int = 30
-## Pins must start at least this far apart, so each is easy to grab.
-const MIN_PIN_GAP: float = 80.0
+## Pins must start at least this far apart, so each is easy to grab (a pin is 52 px wide).
+const MIN_PIN_GAP: float = 56.0
 
 ## Each recipe: ropes, each with its solved route [[x, y], ...] - the first and last points
 ## are its two slots, and the points between let it bend (round the board edge, say). The
@@ -21,7 +21,23 @@ const MIN_PIN_GAP: float = 80.0
 ## its two pin types (default standard) and "type" its rope type ("normal" or "elastic"). Also: star times,
 ## difficulty and the wanted number of starting crossings [min, max]. Every pin end is
 ## dragged once in the scramble, in random order, across another rope.
+## A designed puzzle also has "moves": the scramble is exactly these drags, [rope, end (0 or
+## 1), [waypoints]], and the solution is each of them walked back. Its ropes may give
+## "slack" (length over route, default Level.ROPE_SLACK) and it may have "anchors".
 const RECIPES: Dictionary = {
+	# Designed samples (17 Dec): a wrap round a wall of fixed pins, and a braid.
+	101: {"star_times": [45, 90], "difficulty": 2, "crossings": [1, 9],
+		"anchors": [[55, 620], [107, 620], [159, 620], [211, 620], [263, 620], [315, 620], [367, 620]],
+		"ropes": [
+			{"color": "red", "route": [[130, 360], [405, 598], [405, 642], [130, 880]]},
+			{"color": "blue", "route": [[470, 760], [620, 330]], "slack": 1.2},
+		],
+		"moves": [[0, 1, [[520, 820], [600, 520], [600, 300]]], [1, 1, [[540, 280], [420, 250]]]]},
+	102: {"star_times": [60, 120], "difficulty": 3, "crossings": [3, 9], "ropes": [
+			{"color": "blue", "route": [[170, 250], [170, 990]], "slack": 1.14},
+			{"color": "yellow", "route": [[330, 250], [330, 990]], "slack": 1.14},
+		],
+		"moves": [[0, 1, [[330, 880], [460, 990]]], [1, 1, [[440, 860], [580, 970]]], [0, 1, [[560, 850], [660, 940]]]]},
 	2: {"star_times": [75, 150], "difficulty": 2, "crossings": [4, 6], "ropes": [
 		{"color": "red", "route": [[150, 180], [420, 180]]},
 		{"color": "blue", "route": [[600, 180], [600, 1060]]},
@@ -127,6 +143,8 @@ func _ladder(from: int, to: int) -> bool:
 	var all_ok: bool = true
 	var tries: int = int(_args.get("tries", "60"))
 	for number in range(from, to + 1):
+		if _args.has("mod") and number % 10 != int(_args["mod"]):
+			continue  # --mod=k: only levels ending in k, so parallel runs split the ladder evenly
 		var path: String = "res://levels/level_%03d.json" % number
 		if FileAccess.file_exists(path):
 			if LevelData.from_file(path).hand_edited or not _args.has("redo"):
@@ -150,7 +168,7 @@ func _ladder(from: int, to: int) -> bool:
 				print("  level %d seed %d: solved layout isn't clean" % [number, seed])
 				continue
 			var n: int = data.crossings.size()
-			if n < int(want[0]) or n > int(want[1]):
+			if n < maxi(3, int(want[0]) - 2) or n > int(want[1]) + 3:
 				print("  level %d seed %d: %d crossings, want %d-%d" % [number, seed, n, want[0], want[1]])
 				continue
 			var st: Array[float] = LevelLadder.star_times(data.ropes.size(), n)
@@ -197,15 +215,20 @@ func _scramble(number: int, recipe: Dictionary, seed: int) -> LevelData:
 		for at in [route[0], route[route.size() - 1]]:
 			slot_list.append({"color": color, "at": at})
 			slot_data.append({"color": ropes[k]["color"], "at": at})
-		var length: float = _path_length(route) * Level.ROPE_SLACK
+		var is_elastic: bool = ropes[k].get("type", "normal") == "elastic"
+		# An elastic rope is laid stretched along its route (Level.build_from_specs sets its shorter rest length).
+		var length: float = _path_length(route) * (1.0 if is_elastic else float(ropes[k].get("slack", Level.ROPE_SLACK)))
 		lengths.append(length)
 		var pins: PackedStringArray = PackedStringArray(ropes[k].get("pins", ["standard", "standard"]))
-		specs.append({"color": color, "path": _with_slack(route, length), "height": 1.0, "pins": pins,
-			"elastic": ropes[k].get("type", "normal") == "elastic"})
+		specs.append({"color": color, "path": route if is_elastic else _with_slack(route, length), "height": 1.0, "pins": pins,
+			"elastic": is_elastic})
 		ends.append(Vector2i(k, 0))
 		ends.append(Vector2i(k, 1))
+	var anchors: PackedVector2Array = PackedVector2Array()
+	for a in recipe.get("anchors", []):
+		anchors.append(Vector2(a[0], a[1]))
 	level.build_slots(slot_list)
-	level.build_from_specs(specs)
+	level.build_from_specs(specs, [] as Array[Dictionary], anchors)
 	_steps(60)
 	var world: RopeWorld = level.world
 	if not world.crossings.is_empty():
@@ -220,6 +243,24 @@ func _scramble(number: int, recipe: Dictionary, seed: int) -> LevelData:
 	var goal: int = -1
 	if recipe.has("crossings"):
 		goal = rng.randi_range(int(recipe["crossings"][0]), int(recipe["crossings"][1]))
+	var scripted: Array = recipe.get("moves", [])
+	for move in scripted:
+		var moved_rope: Rope = world.ropes[move[0]]
+		var moved_pin: Pin = moved_rope.pin_start if move[1] == 0 else moved_rope.pin_end
+		var way: PackedVector2Array = PackedVector2Array()
+		for w in move[2]:
+			way.append(Vector2(w[0], w[1]))
+		var back: PackedVector2Array = way.slice(0, way.size() - 1)
+		back.reverse()
+		var home: PackedVector2Array = _route(ropes[move[0]])
+		back.append(home[0] if move[1] == 0 else home[home.size() - 1])
+		_drag(moved_pin, way, false)
+		_steps(60)
+		_trace("move rope %d end %d" % [move[0], move[1]], _names(ropes))
+		solution.push_front({"rope": move[0], "end": move[1], "path": back})
+	if not scripted.is_empty():
+		ends.clear()
+		goal = -1
 	var all_ends: Array[Vector2i] = ends.duplicate()
 	var refills: int = 0
 	while true:
@@ -245,6 +286,10 @@ func _scramble(number: int, recipe: Dictionary, seed: int) -> LevelData:
 		var share: float = 0.0
 		if goal >= 0:
 			share = float(goal - world.crossings.size()) / float(ends.size() + 1)
+		# Tangled enough already: the remaining pins only get a short move off their slot that
+		# crosses nothing. Every extra crossing move is another one the solution has to undo,
+		# and each is a chance the replay doesn't come out clean.
+		var enough: bool = goal >= 0 and world.crossings.size() >= goal
 		for _try in 400:
 			if found >= 14:
 				break
@@ -258,7 +303,15 @@ func _scramble(number: int, recipe: Dictionary, seed: int) -> LevelData:
 			if n.dot(from - on) > 0.0:
 				n = -n
 			var t: Vector2 = on + n * rng.randf_range(60.0, 160.0)
-			if not area.has_point(t) or t.distance_to(from) < 150.0 or t.distance_to(anchor) > rope.rest_length * 0.85:
+			if enough:
+				t = from + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(75.0, 140.0)
+			if not area.has_point(t) or t.distance_to(from) < (70.0 if enough else 150.0) or t.distance_to(anchor) > rope.rest_length * (Rope.ELASTIC_MAX_STRETCH if rope.elastic else 1.0) * 0.85:
+				continue
+			var on_stud: bool = false
+			for stud in anchors:
+				if stud.distance_to(t) < 90.0:
+					on_stud = true
+			if on_stud:
 				continue
 			var on_slot: bool = false
 			for sl in slot_list:
@@ -272,16 +325,20 @@ func _scramble(number: int, recipe: Dictionary, seed: int) -> LevelData:
 			if not on_slot and spread >= MIN_PIN_GAP + 20.0:
 				found += 1
 				var score: float = -minf(spread, 220.0)
-				if goal >= 0:
+				if enough:
+					score += float(_line_crossings(world, rope, from, t)) * 1000.0
+				elif goal >= 0:
 					score += absf(float(_line_crossings(world, rope, from, t)) - share) * 120.0
 				if score < best_score:
 					best_score = score
 					target = t
-		var mid: Vector2 = from.lerp(target, 0.5) + Vector2(rng.randf_range(-60.0, 60.0), rng.randf_range(-60.0, 60.0))
+		var mid: Vector2 = from.lerp(target, 0.5)
+		if not enough:
+			mid += Vector2(rng.randf_range(-60.0, 60.0), rng.randf_range(-60.0, 60.0))
 		_drag(pin, PackedVector2Array([mid, target]), false)
 		_steps(60)
 		# Already far past the window: the rest only adds crossings. Stop this try early.
-		if goal >= 0 and world.crossings.size() > int(recipe["crossings"][1]) + 2:
+		if goal >= 0 and world.crossings.size() > int(recipe["crossings"][1]) + 3:
 			return null
 
 		_trace("scramble rope %d end %d" % [pick.x, pick.y], _names(ropes))
@@ -291,7 +348,7 @@ func _scramble(number: int, recipe: Dictionary, seed: int) -> LevelData:
 	# A pin left on a slot or bunched against another pin (a taut rope stopped it short) is
 	# moved to a spot that is clear of every slot and pin, trying a ring of directions at
 	# growing distances. Up to 3 sweeps, since moving one pin can crowd another.
-	for _sweep in 3:
+	for _sweep in (3 if scripted.is_empty() else 0):
 		var moved: bool = false
 		for pin in world.pins:
 			if _pin_clear(pin, slot_list):
@@ -320,6 +377,7 @@ func _scramble(number: int, recipe: Dictionary, seed: int) -> LevelData:
 	data.difficulty = recipe["difficulty"]
 	data.star_times = [float(recipe["star_times"][0]), float(recipe["star_times"][1])] as Array[float]
 	data.slots = slot_data
+	data.anchors = anchors
 	for k in world.ropes.size():
 		var rope: Rope = world.ropes[k]
 		# Every point, so the level reloads with exactly the same crossings.
@@ -334,10 +392,10 @@ func _scramble(number: int, recipe: Dictionary, seed: int) -> LevelData:
 ## True if `pin` is clear of every slot and every other pin, with a margin for drift.
 func _pin_clear(pin: Pin, slot_list: Array[Dictionary]) -> bool:
 	for sl in slot_list:
-		if (sl["at"] as Vector2).distance_to(pin.position) < Slot.SNAP_RADIUS + 5.0:
+		if (sl["at"] as Vector2).distance_to(pin.position) < Slot.SNAP_RADIUS + 16.0 and sl["color"] == pin.color:
 			return false
 	for other in level.world.pins:
-		if other != pin and other.position.distance_to(pin.position) < MIN_PIN_GAP + 5.0:
+		if other != pin and other.position.distance_to(pin.position) < MIN_PIN_GAP + 10.0:
 			return false
 	return true
 
@@ -437,12 +495,12 @@ func _verify(number: int, path: String) -> String:
 		_steps(30)
 		if world.crossings.size() != loaded.crossings.size():
 			return "reloads with %d crossings, not %d" % [world.crossings.size(), loaded.crossings.size()]
-	if loaded.crossings.size() < 2:
+	if loaded.crossings.size() < (1 if RECIPES.has(number) else 2):
 		return "only %d crossings after reload" % loaded.crossings.size()
 	for pin in world.pins:
 		for slot in level.slots:
-			if pin.position.distance_to(slot.position) < Slot.SNAP_RADIUS:
-				return "a pin starts on a slot"
+			if slot.color == pin.color and pin.position.distance_to(slot.position) < Slot.SNAP_RADIUS:
+				return "a pin starts in a slot of its colour"
 		for other in world.pins:
 			if other != pin and other.position.distance_to(pin.position) < MIN_PIN_GAP:
 				return "pins start bunched (%.0f px apart)" % other.position.distance_to(pin.position)

@@ -55,6 +55,7 @@ func _run() -> void:
 	_test_balloon_pin()
 	_test_sticky_pin()
 	_test_elastic_rope()
+	_test_dev_editor()
 	_test_anchor()
 	_test_fixed_end()
 	_test_mirror_pin()
@@ -1148,3 +1149,33 @@ func _lowest_near(rope: Rope, x: float) -> float:
 		if absf(p.x - x) < 40.0:
 			y = maxf(y, p.y)
 	return y
+
+
+## The level editor adds a rope and slots, re-finds crossings, and edits survive a Reset.
+func _test_dev_editor() -> void:
+	print("dev editor")
+	var editor: DevEditor = null
+	for c in level.get_children():
+		if c is DevEditor:
+			editor = c
+	if editor == null:
+		_check(false, "debug builds have a level editor")
+		return
+	level.load_level(2)
+	editor.enter()
+	var d: LevelData = level.data
+	var ropes: int = d.ropes.size()
+	d.ropes.append({"type": "normal", "color": "blue", "path": PackedVector2Array([Vector2(100, 500), Vector2(600, 520)]),
+		"length": 0.0, "pins": PackedStringArray(["standard", "standard"])})
+	d.slots.append({"color": "blue", "at": Vector2(100, 500)})
+	d.slots.append({"color": "blue", "at": Vector2(600, 520)})
+	editor.commit()
+	_check(level.world.ropes.size() == ropes + 1 and editor.problems().is_empty(), "a rope drawn in the editor is on the board and valid")
+	editor.selected_rope = 0
+	editor.set_rope_type("elastic")
+	_check(level.world.ropes[0].elastic and absf(level.world.ropes[0].rest_length * Level.ELASTIC_FIT - DevEditor.path_length(d.ropes[0]["path"])) < 12.0,
+			"an elastic rope drawn by hand is laid stretched")
+	editor.exit()
+	level.load_level(4)
+	level.reset_level()
+	_check(level.data != null, "Reset keeps the level data")

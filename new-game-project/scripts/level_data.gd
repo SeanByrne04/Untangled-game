@@ -7,7 +7,9 @@ extends RefCounted
 const FORMAT_VERSION: int = 2
 ## Slots must sit inside this part of the board (centres), and at least SLOT_GAP apart.
 const SLOT_AREA: Rect2 = Rect2(50.0, 130.0, 620.0, 1000.0)
-const SLOT_GAP: float = 80.0
+const SLOT_GAP: float = 72.0
+## A fixed pin may sit closer to a slot: close enough that a rope can't pass between it and the pin there.
+const ANCHOR_SLOT_GAP: float = 52.0
 ## Rope / slot colours a level may use, by name.
 const COLORS: Dictionary = {
 	"red": Color("#e5484d"),
@@ -96,7 +98,7 @@ static func from_dict(d: Dictionary) -> LevelData:
 		if not SLOT_AREA.has_point(at):
 			level.errors.append("anchor at %s is off the board" % at)
 		for sl in level.slots:
-			if (sl["at"] as Vector2).distance_to(at) < SLOT_GAP:
+			if (sl["at"] as Vector2).distance_to(at) < ANCHOR_SLOT_GAP:
 				level.errors.append("anchor at %s overlaps a slot" % at)
 		level.anchors.append(at)
 

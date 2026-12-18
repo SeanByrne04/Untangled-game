@@ -10,13 +10,15 @@ Untangle coloured ropes and drop their pins into matching slots. No lives, no co
 4. Win screen (finish time, stars + next level). The player can never fail; a **Reset** button restarts the level instantly (and resets the timer). No undo.
 
 ## Screen layout (portrait)
-- Coloured slots can be **anywhere on the board** - each level places them (top, bottom, sides, middle). A pin may go in **any slot of its colour**. A rope's two target slots can be far apart (top to bottom) or close together (two top slots, two bottom slots).
+- Coloured slots can be **anywhere on the board** - each level places them (top, bottom, sides, middle). A pin may go in **any slot of its colour**. A rope's two target slots can be far apart or close together, and the solved rope does not have to be a straight line: it may curve, nest inside another rope's bend, lie right beside another rope, or hook round a fixed pin (14 Dec 2026).
+- Slots are never aligned to a top row and a bottom row by rule; levels use the whole board.
 - Play area in the middle; Reset and Pause buttons in a corner. The count-up timer (m:ss) sits top-left.
 - Banner ad strip at the very bottom, below the play area (never overlapping it).
 
 ## Rope rules
 - **Fixed length.** A rope never stretches (except elastic ropes). Dragging beyond reach pulls the rope taut and drags what it's tangled with.
-- **Rope length.** Set by the level's solved end state: the length of the route the rope takes between its two slots when solved (which may bend, e.g. round the edge of the board) plus 5% slack. Without an authored route, it is the distance between the two slots of its colour furthest apart, plus 5%. So ropes vary: short ropes between neighbouring slots, long ones that run round the board.
+- **Rope length.** Set by the level's solved end state: the length of the route the rope takes between its two slots when solved (which may bend, wrap round fixed pins, or run round the edge of the board) plus **2% slack** (was 5%; ropes end up nearly taut). Without an authored route, it is the distance between the two slots of its colour furthest apart, plus 2%. So ropes vary: short ropes between neighbouring slots, long ones that run round the board.
+- **Elastic rope length.** An elastic rope's rest length is its solved route length divided by 1.35, so in the solved state it is stretched to about 90% of its maximum (1.5x). The player must stretch it nearly to its limit to reach the slots; it has no spare slack.
 - **Weight.** Ropes feel heavy and move a little slowly: they don't whip, and fast drags never push a rope through another rope or a pin.
 - **Collision.** Ropes are solid: they cannot pass through each other, or through themselves (a rope can't loop through or over itself). Only the end of a rope being dragged may pass over its own rope while held.
 - **Pins block ropes.** A resting pin is solid: a rope cannot pass over it and gets caught around it, so the pin has to be dragged out of the way. Only a pin being dragged passes over ropes.
@@ -37,28 +39,34 @@ Untangle coloured ropes and drop their pins into matching slots. No lives, no co
 - 1-3 stars per level from the finish time vs the level's two star times: at or under the first = 3 stars, at or under the second = 2 stars, otherwise 1. Every win earns at least 1 star. Purely optional bragging rights - never required to progress.
 - There is no move counter.
 - Level 1: 3 stars under 1:00, 2 stars under 2:00 (to tune in playtests).
-- Levels get a little harder every level: more ropes, more crossings, and more varied slot positions and rope lengths.
+- Levels get harder as they go: more ropes, more crossings and repeated wraps, fixed pins to wrap round, tighter ropes and more varied slot positions and rope shapes.
 
 ## Level 1
 - Three ropes: red, blue and green. Red is a U with blue zig-zagging through it (red on top at one crossing, blue at the other); green zig-zags down the right side with its end lying over red's U. Three crossings at the start.
 - Slots in a top and bottom row, left to right - top: blue, red, green, red; bottom: blue, blue, red, green. Solved, the ropes run side by side: blue, red, green. (Later levels place slots freely.)
 
 ## Pins
-| Pin | Behaviour | Unlocks at |
+| Pin | Behaviour | Introduced at |
 |---|---|---|
 | Standard | Drag and drop anywhere. | Level 1 |
-| Weight | When released, falls until it lands on a rope, slot or floor, dragging its rope down. | Level 15 |
-| Balloon | When released, floats upward until stopped. | Level 30 |
-| Sticky | When released, snaps to the nearest rope and follows it. | Level 45 |
-| Elastic rope | Stretches under tension (rest length), springs back. | Level 60 |
-| TBD #5 | Pick before launch (candidates: portal, linked, paint, magnet, turntable). | Level 75 |
-| TBD #6 | Pick before launch. | Level 90 |
+| Fixed pin (anchor) | Never moves. Ropes cannot pass over it; a rope must wrap round it. Also a rope end can be fixed: that end is stuck, only the other end is moved. | Level 4 |
+| Weight | Pulled down all the time. When released it falls until it lands on a rope, slot or floor, or its rope goes taut. Two weights on one rope pull the rope straight; a weight and a balloon on one rope balance when it has no slack. | Level 10 |
+| Balloon | Mirror of the weight: pulled up all the time. | Level 20 |
+| Elastic rope | Stretches to about 1.5x its rest length, springs back. Always used near its limit. | Level 30 |
+| Sticky | When released, snaps to the nearest rope and follows it. | Level 40 |
+| Mirror pin | Moves opposite to the finger. | Level 50 |
+| Ghost rope | Once locked in its slots, if anything touches it, it lets go and falls to the bottom to be placed again. | Level 60 |
 
-Unlock order is a draft - reorder after playtesting. Full specs: `.claude/skills/pin-types/SKILL.md`.
+- **Single-type level.** Right after each type is introduced there is a level where every pin or rope is of that type.
+- **Combinations.** From then on types are mixed, including special pins on elastic ropes (for example weight + elastic, balloon + elastic).
+- **Forced use of a fixed pin.** Use few fixed pins, usually one, and build the situation so the only solution needs it: for example a rope lies straight across with its end right beside the pin, and another rope is only long enough to reach its slot by going round that pin. A row of many pins is not wanted. The win rule does not change.
+- Fixed pins are used often from level 4 as anchors that force wraps; they appear in solved layouts as well as scrambled ones.
+
+Full specs: `.claude/skills/pin-types/SKILL.md`.
 
 ## Progression
-- **100 levels at launch.** Milestone every 15 levels unlocks a new pin type.
-- The milestone level can only be solved using the new pin - that is the tutorial. Followed by 2-3 easy levels with it.
+- **100 levels at launch,** ordered by measured difficulty so the curve rises steadily. New pin and rope types are introduced early (see the Pins table), each followed soon by a level made only of that type, then mixed with older types.
+- Levels are built from solved layouts: hand-written shapes (nested bends, ropes hooked on fixed pins, close curves) plus random ones, then scrambled and replay-checked. Many knots, and ropes that wrap round each other several times in a row, so each level needs real work.
 - Scrollable winding level path on the home screen; colour theme changes per world (between milestones).
 
 ## Look & feel
@@ -88,5 +96,4 @@ Unlock order is a draft - reorder after playtesting. Full specs: `.claude/skills
 Working title "rope-untangle"; real name decided before the store listing.
 
 ## Still open
-- [ ] Pin types #5 and #6.
 - [ ] Star times per level (set by generator from scramble length, tune in playtests).

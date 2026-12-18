@@ -55,30 +55,30 @@ godot --headless --path new-game-project -s res://tools/scramble_level.gd -- --l
 
 Options: `--seed=N` (first seed to try), `--tries=N`, `--verbose` (crossings after every move), `--shot=<png>` (picture of the start; run without `--headless`). It refuses to overwrite a `hand_edited` file without `--force`. Run one level at a time: two runs on the same level overwrite each other's file.
 
-### The ladder (levels 6-100)
-`--ladder --from=A --to=B` makes levels A..B from the plan in `tools/level_ladder.gd` (`LevelLadder.plan(n)`): rope count, pin and rope types, layout ideas and a starting-crossings window per level. Each seed lays out a **random solved board** (long top-to-bottom ropes, short same-side ropes, free slots anywhere, a rope routed round the board edge - as the plan allows), checks the solved board is clean, scrambles it, and keeps it if the crossing count is in the window, it reloads the same and its solution replays. Star times come from `LevelLadder.star_times(ropes, crossings)`. Ladder levels are saved with `"hand_edited": false`; existing files are skipped (`--redo` regenerates non-hand-edited ones). Different ranges can run in parallel.
+### The ladder (levels 1-100)
+`--ladder --from=A --to=B` makes levels A..B from the plan in `tools/level_ladder.gd` (`LevelLadder.plan(n)`): rope count, fixed pins (anchors), pin and rope types and a starting-crossings window per level. Each seed lays out a **random solved board**, checks it is clean, scrambles it, and keeps it if the crossing count is in the window, it reloads the same and its solution replays. Solved shapes are not straight lines: curved and S-shaped ropes, U bends that other ropes nest inside, ropes lying 75 px apart, and ropes hooked round a fixed pin; the whole layout is flipped at random. Star times come from `LevelLadder.star_times(ropes, crossings)`. Ladder levels are saved with `"hand_edited": false`; existing files are skipped (`--redo` regenerates non-hand-edited ones). `--mod=k` keeps only levels whose number ends in k, so ten runs in parallel (`--mod=0` .. `--mod=9`) share the work evenly.
 
 ```
-godot --headless --path new-game-project -s res://tools/scramble_level.gd -- --ladder --from=6 --to=20
+godot --headless --path new-game-project -s res://tools/scramble_level.gd -- --ladder --from=1 --to=100 --mod=3
 ```
 
-The schedule (one new thing at a time, design.md / level-generator skill):
+Rules the layouts follow:
+- Rope length is the solved route plus 2%. An elastic rope's rest length is the route divided by 1.35, so its solved state is stretched to 90% of its limit (`Level.ELASTIC_FIT`).
+- Solved routes keep at least 75 px apart (`ROUTE_GAP`), slots 72 px (`SLOT_GAP`). Pins start at least 80 px apart so each is easy to grab.
+- A hooked rope dips round its own fixed pin; no other route may pass within 58 px of a fixed pin.
+
+The schedule (design.md):
 
 | Level | New |
 |---|---|
-| 6 | short ropes (two slots on the same side) |
-| 8 | 4 ropes from here on |
-| 11 | slots anywhere |
-| 15 | **Weight pin** (milestone; then 3 easy levels) |
-| 22 | 5 ropes |
-| 26 | a rope routed round the board edge |
-| 30 | **Balloon pin** |
-| 37 | weight and balloon together |
-| 45 | **Sticky pin** |
-| 52 | 6 ropes |
-| 60 | **Elastic rope** |
-| 67 | every type mixed |
-| 75, 90 | placeholders for pin types #5/#6 (plain easy levels until Sean picks them) |
+| 4 | **Fixed pin** (anchor); the level after hooks every rope round one |
+| 8 | 4 ropes |
+| 10 | **Weight pin**; the level after uses only weights |
+| 20 | **Balloon pin**, 5 ropes; the level after uses only balloons |
+| 30 | **Elastic rope**; the level after is all elastic |
+| 40 | **Sticky pin**; the level after is all sticky |
+| 60 | 6 ropes on even levels |
 
-Every 10th level (not a milestone) is a breather: a rope fewer and fewer crossings.
-Milestone levels give the new pin two ends (or one elastic rope); the generator doesn't yet *prove* the level needs the new pin.
+Levels 6, 16, 21, 26 and so on (every fifth, skipping intro and single-type levels) have a **forced wrap**: a wall of 6-8 fixed pins 52 px apart from one side of the board, with one rope's two slots on opposite sides of it (`LevelLadder._wall`).
+
+From level 11 on, types are mixed from a seeded pick (the newest type most often), special pins also sit on elastic ropes, and more fixed pins and special ends are added as levels go on. Mirror pins and ghost ropes exist in the game but the generator does not use them yet.
