@@ -55,30 +55,26 @@ godot --headless --path new-game-project -s res://tools/scramble_level.gd -- --l
 
 Options: `--seed=N` (first seed to try), `--tries=N`, `--verbose` (crossings after every move), `--shot=<png>` (picture of the start; run without `--headless`). It refuses to overwrite a `hand_edited` file without `--force`. Run one level at a time: two runs on the same level overwrite each other's file.
 
-### The ladder (levels 1-100)
-`--ladder --from=A --to=B` makes levels A..B from the plan in `tools/level_ladder.gd` (`LevelLadder.plan(n)`): rope count, fixed pins (anchors), pin and rope types and a starting-crossings window per level. Each seed lays out a **random solved board**, checks it is clean, scrambles it, and keeps it if the crossing count is in the window, it reloads the same and its solution replays. Solved shapes are not straight lines: curved and S-shaped ropes, U bends that other ropes nest inside, ropes lying 75 px apart, and ropes hooked round a fixed pin; the whole layout is flipped at random. Star times come from `LevelLadder.star_times(ropes, crossings)`. Ladder levels are saved with `"hand_edited": false`; existing files are skipped (`--redo` regenerates non-hand-edited ones). `--mod=k` keeps only levels whose number ends in k, so ten runs in parallel (`--mod=0` .. `--mod=9`) share the work evenly.
+### Designed levels (levels 4-100)
+Levels 1-3 are the original hand-made and generated starters. Levels 4-100 are **designed**, not scrambled at random: each is built so that the board's own rules force the clever move (the player wins only by taking a rope round a fixed pin), and each is proven by replaying its solution and a list of shortcuts that must fail.
+
+A scene is a few **barriers** (a short rope in two slots, a fixed pin touching each end) and one or two **target** ropes that have to get from a top slot to a bottom slot. The win rule forbids crossings, so a target can only pass a barrier by going round one of its fixed pins, and its length is the taut route plus about 2% (an elastic rope's rest length is the route divided by about 1.3; a drawn elastic rope's path is its stretched route). Targets start zig-zagged across the barriers, over them; with two targets they start woven, sometimes taking turns on top ("twist"). Barriers can be slanted. Pin types sit on the ends of targets; the single-type levels (weight 11, balloon 21, elastic 31, sticky 41) use that type for every pin, or for both targets' ropes when elastic.
 
 ```
-godot --headless --path new-game-project -s res://tools/scramble_level.gd -- --ladder --from=1 --to=100 --mod=3
+python new-game-project/tools/gen_designed.py OUT_DIR COUNT SEED [weight|balloon|sticky|elastic|hard]
+godot --headless --path new-game-project -s res://tools/prove_levels.gd -- --dir=OUT_DIR [--uniform]
+python new-game-project/tools/assemble_designed.py LEVELS_DIR POOL_DIR::PROVER_OUTPUT ... --single weight=DIR::OUTPUT ...
 ```
 
-Rules the layouts follow:
-- Rope length is the solved route plus 2%. An elastic rope's rest length is the route divided by 1.35, so its solved state is stretched to 90% of its limit (`Level.ELASTIC_FIT`).
-- Solved routes keep at least 75 px apart (`ROUTE_GAP`), slots 72 px (`SLOT_GAP`). Pins start at least 80 px apart so each is easy to grab.
-- A hooked rope dips round its own fixed pin; no other route may pass within 58 px of a fixed pin.
-
-The schedule (design.md):
+`gen_designed.py` writes candidates with a solution, a shortcut list (`proofs.json`) and difficulty features (`meta.json`). `prove_levels.gd` keeps a candidate only if its solution solves it and none of its shortcuts do: dragging the target straight to its slot, lifting it back over the barrier and then straight down, going round all but one fixed pin, and pulling the first barrier out of the way and back. It is a check of those routes, not an exhaustive proof; `--uniform` drags every waypoint in 30 frames like the smoke test does, which is the safer way to check. `assemble_designed.py` picks candidates evenly across the difficulty score (barriers, targets, starting crossings, slant, elastic, special pins, twist, tightness), orders them by it and never uses a pin type before its first level:
 
 | Level | New |
 |---|---|
-| 4 | **Fixed pin** (anchor); the level after hooks every rope round one |
-| 8 | 4 ropes |
-| 10 | **Weight pin**; the level after uses only weights |
-| 20 | **Balloon pin**, 5 ropes; the level after uses only balloons |
-| 30 | **Elastic rope**; the level after is all elastic |
-| 40 | **Sticky pin**; the level after is all sticky |
-| 60 | 6 ropes on even levels |
+| 4 | **Fixed pin**: one pin, one rope that must go round it |
+| 5-6 | A closed barrier; two ropes twisted three times |
+| 10 | **Weight pin** (11 is all weights) |
+| 20 | **Balloon pin** (21 is all balloons) |
+| 30 | **Elastic rope** (31 is all elastic) |
+| 40 | **Sticky pin** (41 is all sticky) |
 
-Levels 6, 16, 21, 26 and so on (every fifth, skipping intro and single-type levels) have a **forced wrap**: a wall of 6-8 fixed pins 52 px apart from one side of the board, with one rope's two slots on opposite sides of it (`LevelLadder._wall`).
-
-From level 11 on, types are mixed from a seeded pick (the newest type most often), special pins also sit on elastic ropes, and more fixed pins and special ends are added as levels go on. Mirror pins and ghost ropes exist in the game but the generator does not use them yet.
+Mirror pins and ghost ropes exist in the game but no designed level uses them yet. `tools/level_ladder.gd` and `scramble_level.gd --ladder` still make random levels, but the shipped levels no longer come from them.
