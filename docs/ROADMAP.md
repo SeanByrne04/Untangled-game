@@ -85,8 +85,17 @@ Levels 6-100 must be regenerated after these tasks. `docs/design.md` and the pin
 ## Phase 4 - Level generator and 100 levels
 - [ ] 4.1 Headless generator (level-generator skill): scramble from solved state, sanity-check, reject trivial levels. Must support free slot positions, short ropes (top-top, bottom-bottom) and ropes routed round the board edge (Sean, GATE 2); start from `tools/scramble_level.gd`.
 - [ ] 4.2 Star times calculated per level.
-- [ ] 4.3 Difficulty curve: milestone every 15 levels (15, 30, 45, 60, 75, 90), 2-3 easy levels after each, breather every ~10.
-- [x] 4.4 Generate levels 1-100, each a little harder than the last (Sean, GATE 2) (levels using pins #5/#6 stay as placeholders until 3.6 is done).
+- [ ] 4.3 Difficulty curve: sawtooth, a breather level every 5-8 levels, peaks rising, level 100 the highest (see `docs/level-design.md`, section 6).
+- [ ] 4.4 Generate levels 1-100, each a little harder than the last (Sean, GATE 2). Reopened 19 Dec 2026: all 100 levels are scrapped and rebuilt from `docs/level-design.md` (tasks 4.6-4.13). The barrier levels from 18 Dec stay until then.
+- [ ] P.1 Physics bug: slack that bunches in a rope never slides off a pin. Fix in the rope code with a regression test, before the generator (4.8). The generator must not design round it.
+- [x] 4.6 Level design v2 written and approved (`docs/level-design.md`, Sean 19 Dec).
+- [ ] 4.7 Prototype 3 hang (weight) and 3 float (balloon) levels: a rope must stay draped on a resting pin under gravity without jitter; a rope must not pull through a 72 px gap between two pins. Fix the physics first if not.
+- [ ] 4.8 Solved-state-first generator: slots, routes, lengths, reject tests (finger spacing 90 px), start-board builder.
+- [ ] 4.9 Abstract-model solver and metrics (min moves, worse-first, order regret, wraps, detour, bot failure); best solution replayed in the physics.
+- [ ] 4.10 Assembler: sawtooth order, archetype budget, 5-level window rule, start-board quotas. (Hand-edited files kept: done, 8942161.)
+- [ ] 4.11 Build and prove 100 levels. Keep one `generator == "hand"` fixture for the smoke test.
+- [ ] 4.12 Check finger spacing on a real phone.
+- [ ] 4.13 Playtest and retune (tester times, score weights).
 - [x] 4.5 Debug-only level select to jump to any level.
   - Debug builds: Settings > "Debug: all levels open", then tap any level on the path.
 - **GATE 4** - Sean plays a sample (e.g. 1, 10, 15, 16, 30, 50, 75, 100) and gives difficulty feedback.
