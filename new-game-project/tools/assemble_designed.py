@@ -16,7 +16,8 @@ import sys
 
 FIRST_USE = {"weight": 10, "balloon": 20, "elastic": 30, "sticky": 40}
 FIXED = {4: "level_000_2_post", 5: "level_000_3_closed", 6: "level_000_1_braid"}
-SINGLE_AT = {"weight": 11, "balloon": 21, "elastic": 31, "sticky": 41}
+CONSUMED = {name[len("level_"):] for name in FIXED.values()} | {"000_4_serpent", "000_5_stretch"}
+SINGLE_AT ={"weight": 11, "balloon": 21, "elastic": 31, "sticky": 41}
 TOTAL = 100
 KEEP = 3
 
@@ -97,8 +98,15 @@ def main():
         out[p] = (json.load(open(os.path.join(levels, name + ".json"))), None)
     for f in glob.glob(os.path.join(levels, "level_*.json")):
         n = os.path.basename(f)[6:-5]
-        if not n.isdigit() or int(n) > KEEP:
-            os.remove(f)
+        if n.isdigit() and int(n) <= KEEP:
+            continue
+        # Levels saved by hand in the editor survive; earlier designed output and the hand-made
+        # inputs read above are replaced.
+        old = json.load(open(f))
+        if old.get("hand_edited") and old.get("generator") != "designed" and n not in CONSUMED:
+            print("kept hand-edited", os.path.basename(f))
+            continue
+        os.remove(f)
     for p in sorted(out):
         level, meta = out[p]
         s = score(meta) if meta else 6 + p
