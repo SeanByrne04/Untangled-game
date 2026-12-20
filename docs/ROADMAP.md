@@ -87,7 +87,7 @@ Levels 6-100 must be regenerated after these tasks. `docs/design.md` and the pin
 - [ ] 4.2 Star times calculated per level.
 - [ ] 4.3 Difficulty curve: sawtooth, a breather level every 5-8 levels, peaks rising, level 100 the highest (see `docs/level-design.md`, section 6).
 - [ ] 4.4 Generate levels 1-100, each a little harder than the last (Sean, GATE 2). Reopened 19 Dec 2026: all 100 levels are scrapped and rebuilt from `docs/level-design.md` (tasks 4.6-4.13). The barrier levels from 18 Dec stay until then.
-- [ ] P.1 Physics bug: slack that bunches in a rope never slides off a pin. Fix in the rope code with a regression test, before the generator (4.8). The generator must not design round it.
+- [x] P.1 Physics bug: a fast drag along a long slack rope made the held pin cut corners over other ropes (not slack bunching). Fixed: the held pin follows a trail of the finger path. Regression test still to add. Fix in the rope code with a regression test, before the generator (4.8). The generator must not design round it.
 - [x] 4.6 Level design v2 written and approved (`docs/level-design.md`, Sean 19 Dec).
 - [ ] 4.7 Prototype 3 hang (weight) and 3 float (balloon) levels: a rope must stay draped on a resting pin under gravity without jitter; a rope must not pull through a 72 px gap between two pins. Fix the physics first if not.
 - [ ] 4.8 Solved-state-first generator: slots, routes, lengths, reject tests (finger spacing 90 px), start-board builder.

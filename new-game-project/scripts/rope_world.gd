@@ -94,6 +94,9 @@ var under_passes: Array[UnderPass] = []
 ## Area every rope point and pin is kept inside.
 var bounds: Rect2 = Rect2(0, 0, 720, 1280)
 var held_pin: Pin
+## The finger's recent path for the held pin, so a lagging pin follows it round corners
+## instead of cutting straight across to where the finger is now.
+var _trail: PackedVector2Array = PackedVector2Array()
 ## A released pin easing into a slot (moves like a held pin, but isn't lifted).
 var gliding_pin: Pin
 var _glide_target: Vector2 = Vector2.ZERO
@@ -328,6 +331,7 @@ func grab(pin: Pin) -> void:
 	if held_pin != null or not pin.can_grab() or pin.rope.falling:
 		return
 	held_pin = pin
+	_trail.clear()
 	if gliding_pin == pin:
 		gliding_pin = null
 	pin.on_grab()
@@ -374,6 +378,13 @@ func step(delta: float) -> void:
 	_elastic_recoil()
 	for m in _movers():
 		_wake_for(m.rope)
+	var held_from: Vector2 = held_pin.position if held_pin != null else Vector2.ZERO
+	if held_pin != null:
+		var at: Vector2 = _clamp_point(held_pin.drag_target, 0.0)
+		if _trail.is_empty() or _trail[-1].distance_to(at) >= 4.0:
+			_trail.append(at)
+			if _trail.size() > 64:
+				_trail.remove_at(0)
 	var damping: float = pow(DAMPING, 1.0 / float(SUBSTEPS))
 	_frame_pos = _pos.duplicate()
 	_build_candidates()
@@ -425,6 +436,9 @@ func step(delta: float) -> void:
 					_end_glide()
 			elif m != held_pin and blocked[k] == 1:
 				m.on_blocked()
+	# A pin that can't get nearer (rope taut, anchor in the way) drops the corner it was heading for.
+	if held_pin != null and _trail.size() > 1 and held_pin.position.distance_to(held_from) < 1.0:
+		_trail.remove_at(0)
 	_build_masks()
 	_update_crossings()
 	_prune_tunnels()
@@ -596,7 +610,10 @@ func _any_self_moving() -> bool:
 
 func _goal_of(pin: Pin) -> Vector2:
 	if pin == held_pin:
-		return pin.drag_target
+		# Corners closer than one full eased step are passed, so the pin keeps full speed.
+		while _trail.size() > 1 and pin.position.distance_to(_trail[0]) < MAX_PIN_STEP / PIN_FOLLOW:
+			_trail.remove_at(0)
+		return _trail[0] if _trail.size() > 1 else pin.drag_target
 	if pin == gliding_pin:
 		return _glide_target
 	return pin.self_target
