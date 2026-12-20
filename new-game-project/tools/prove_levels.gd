@@ -74,7 +74,7 @@ func _prove(path: String, shortcuts: Array) -> String:
 		_drag(_pin(step["rope"], step["end"]), _step_path(step))
 	_steps(240)
 	if not level.is_solved():
-		return "FAIL solution does not solve it (crossings %d)" % level.world.crossings.size()
+		return "FAIL solution does not solve it (crossings %d: %s; loose pins: %s)" % [level.world.crossings.size(), _crossing_names(), _loose_pins()]
 	for n in shortcuts.size():
 		_fresh(data)
 		for step in shortcuts[n]:
@@ -83,6 +83,21 @@ func _prove(path: String, shortcuts: Array) -> String:
 		if level.is_solved():
 			return "FAIL shortcut %d solves it" % n
 	return "PASS"
+
+
+func _crossing_names() -> String:
+	var names: PackedStringArray = PackedStringArray()
+	for c in level.world.crossings:
+		names.append("%s/%s" % [c.top.color, c.bottom().color])
+	return ",".join(names)
+
+
+func _loose_pins() -> String:
+	var loose: PackedStringArray = PackedStringArray()
+	for pin in level.world.pins:
+		if not pin.is_in_matching_slot():
+			loose.append("%s@%s" % [pin.color, pin.position.round()])
+	return ",".join(loose)
 
 
 func _step_path(step: Dictionary) -> Array[Vector2]:
