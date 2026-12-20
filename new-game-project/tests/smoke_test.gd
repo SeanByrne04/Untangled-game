@@ -54,6 +54,7 @@ func _run() -> void:
 	_test_weight_swings()
 	_test_balloon_pin()
 	_test_sticky_pin()
+	_test_fast_drag_keeps_route()
 	_test_elastic_rope()
 	_test_dev_editor()
 	_test_anchor()
@@ -820,6 +821,27 @@ func _test_balloon_pin() -> void:
 	var y0: float = b.position.y
 	_steps(60)
 	_check(absf(b.position.y - y0) < 2.0 and y0 > 580.0, "a taut rope holds it in place (y %.0f)" % y0)
+
+
+func _test_fast_drag_keeps_route() -> void:
+	print("Fast drag along a long rope keeps its route")
+	# Regression (P.1): the held pin used to head straight for the finger when the rope hit its
+	# stretch cap, cutting corners over other ropes. Replaying this level's solution left crossings.
+	var data: LevelData = LevelData.from_file("res://tests/fixtures/fast_drag_long_rope.json")
+	level.apply_level_data(data)
+	_steps(30)
+	for step in data.solution:
+		var rope: Rope = level.world.ropes[step["rope"]]
+		var waypoints: Array[Vector2] = []
+		for p: Vector2 in step["path"]:
+			waypoints.append(p)
+		_drag(rope.pin_start if step["end"] == 0 else rope.pin_end, waypoints)
+		for _i in 600:
+			if level.world.is_settled():
+				break
+			level.step_world(DT)
+	_steps(240)
+	_check(level.is_solved(), "fast-drag fixture solves (crossings left %d)" % level.world.crossings.size())
 
 
 func _test_sticky_pin() -> void:
