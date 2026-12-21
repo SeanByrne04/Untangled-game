@@ -127,6 +127,48 @@ if __name__ == "__main__":
     cmd = sys.argv[1]
     if cmd == "fixtures":
         cmd_fixtures()
+    elif cmd == "assemble":
+        from lvlgen import assemble, curriculum, check_build
+        args = [a for a in sys.argv[2:] if not a.startswith("--")]
+        seed = int(next((a.split("=")[1] for a in sys.argv if a.startswith("--seed=")), "1"))
+        pool = assemble.load_pool(args[2:])
+        plan = curriculum.plan(seed)
+        chosen, missing, target = assemble.choose(pool, plan, seed)
+        print("pool", len(pool), "chosen", len(chosen), "missing", [(m["pos"], m["kind"], m["special"]) for m in missing])
+        if not missing:
+            assemble.write_levels(args[0], args[1], chosen, "--archive-old" in sys.argv)
+            sys.exit(1 if check_build.check(args[0], args[1]) else 0)
+        sys.exit(2)
+    elif cmd == "check":
+        from lvlgen import check_build
+        sys.exit(1 if check_build.check(sys.argv[2], sys.argv[3]) else 0)
+    elif cmd == "jobs":
+        # jobs OUT SEEDBASE arch:tier:special:want:nseeds ...   (special "-" = none; tier "*" = 0,1,2)
+        from lvlgen import gen
+        out, base = sys.argv[2], int(sys.argv[3])
+        jobs = []
+        for spec in sys.argv[4:]:
+            a, t, sp, want, ns = spec.split(":")
+            for tier in ((0, 1, 2) if t == "*" else (int(t),)):
+                for sd in range(int(ns)):
+                    jobs.append((a, tier, None if sp == "-" else sp, base + 100 * tier + sd + 1, int(want), 400))
+        meta, counts = gen.pool(jobs, out)
+        for k, v in sorted(counts.items(), key=lambda kv: (kv[0][0], kv[0][1], str(kv[0][2]))):
+            print(k, v["model"], "model-valid,", v["physics"], "pass physics,", v["attempts"], "attempts", dict(sorted(v["rejects"].items(), key=lambda x: -x[1])[:3]))
+    elif cmd == "trial":
+        from lvlgen import gen
+        out = sys.argv[2]
+        jobs = []
+        for a in gen.ARCHES:
+            for tier in (0, 1, 2):
+                for sd in range(3):
+                    jobs.append((a, tier, None, 100 * tier + sd + 1, 2, 120))
+        meta, counts = gen.pool(jobs, out)
+        for k, v in sorted(counts.items(), key=lambda kv: (kv[0][0], kv[0][1])):
+            print(k, v["model"], "model-valid,", v["physics"], "pass physics,", v["attempts"], "attempts", dict(sorted(v["rejects"].items(), key=lambda x: -x[1])[:3]))
+    elif cmd == "gen":
+        from lvlgen import gen
+        gen.run(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5]), sys.argv[6], sys.argv[7] if len(sys.argv) > 7 else None)
     elif cmd == "agree":
         cmd_agree(int(sys.argv[2]), sys.argv[3], int(sys.argv[4]) if len(sys.argv) > 4 else None, int(sys.argv[5]) if len(sys.argv) > 5 else None)
     elif cmd == "analyze":

@@ -79,6 +79,16 @@ def in_board(p):
     return BOARD[0] <= p[0] <= BOARD[2] and BOARD[1] <= p[1] <= BOARD[3]
 
 
+def seg_gap(p, q, w0, w1):
+    """Smallest distance between segments pq and w0w1 (0 when they cross)."""
+    if seg_hit(p, q, w0, w1):
+        return 0.0
+    return min(seg_point(p, w0, w1), seg_point(q, w0, w1), seg_point(w0, p, q), seg_point(w1, p, q))
+
+
+WALL_CLEAR = 25.0
+
+
 def route(a, b, circles, walls, cap=None):
     """Shortest taut route a -> b round `circles` ((centre, radius) each) crossing no `walls`
     (segments). Dijkstra over a visibility graph. Returns the polyline, or None when there is none
@@ -93,10 +103,11 @@ def route(a, b, circles, walls, cap=None):
     nwalls = [(p, q) for p, q in walls if seg_point(a, p, q) + seg_point(b, p, q) <= limit + 400 or True]
     nodes = [a, b]
     for c, r in near:
-        for i in range(12):
-            ang = 2 * math.pi * i / 12
-            rr = r / math.cos(math.pi / 12) * 1.003
-            nodes.append((c[0] + rr * math.cos(ang), c[1] + rr * math.sin(ang)))
+        for scale in (1.0, 2.0):
+            for i in range(12):
+                ang = 2 * math.pi * i / 12
+                rr = r * scale / math.cos(math.pi / 12) * 1.003
+                nodes.append((c[0] + rr * math.cos(ang), c[1] + rr * math.sin(ang)))
     # Nodes of a circle that lie inside another circle or off the board are useless.
     keep = [True] * len(nodes)
     for i in range(2, len(nodes)):
@@ -108,7 +119,7 @@ def route(a, b, circles, walls, cap=None):
             if seg_point(c, p, q) < r - 0.6:
                 return False
         for w0, w1 in nwalls:
-            if seg_hit(p, q, w0, w1):
+            if seg_gap(p, q, w0, w1) < WALL_CLEAR:
                 return False
         return True
     best = {0: 0.0}

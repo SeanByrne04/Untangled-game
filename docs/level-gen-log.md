@@ -2,8 +2,54 @@
 
 Run started 20 Dec. Source of truth: docs/level-design.md. Re-read this log and that doc after any context compaction.
 
-## Report (filled in at the end)
-(not written yet)
+## Report
+
+**What was built (all under `new-game-project/tools/lvlgen/`, driven by `tools/lvlgen_cli.py`):**
+- Measuring tools: abstract-model solver (A*, min moves, worse-first, order regret, wraps, detour), greedy and random bots, pin necessity test, start-board check, pin-spacing check, contact sheets, physics replay (`replay_variants.gd`, three drag styles).
+- Generators, one module per archetype in `arch/`, solved state first and a reverse-built start board; rejection rules in `rules.py` and `gen.py`.
+- `curriculum.py` (the 100-level plan, breathers, special-pin introductions), `assemble.py` (pick by sawtooth score target, budget, 5-level window, start quotas), `check_build.py` (the build check; `python tools/lvlgen_cli.py check levels ../docs/level-meta.json`).
+- `levels/` now holds 100 new levels (`generator: designed2`), every one replayed to a solved state in the real physics, and the full smoke test with `-- --all-levels` passes. Per-level numbers are in `docs/level-meta.json`; contact sheets are in `docs/sheets/`. The old ladder is in git history (commit before this one).
+
+**Build check:** PASS (also: shape-level duplicates, translated or mirrored, are rejected by the assembler at Jaccard 0.7; a stricter 0.5 left too few candidates). Wrong-slot starts 8 (limit 15), correct-slot starts 0 (limit 5), fixed-pin levels 5 (limit 5), no archetype above 15 levels, no same archetype twice in a row (the two plain tangles at 1-2 are exempt), no repeat of (archetype, rope count, special) inside 5 levels, every breather scores below the level before it.
+
+**Metrics per archetype (levels actually in the ladder; M = worse-first moves, W = wraps, O = detour, R = order regret):**
+
+| archetype | levels | ropes | avg score | avg M | avg W | avg O | avg R | min pin gap (px) |
+|---|---|---|---|---|---|---|---|---|
+| chain | 15 | 3-4 | 62 | 0.2 | 0.3 | 0.1 | 3.4 | 93 |
+| decoy | 13 | 2-3 | 33 | 0.0 | 0.0 | 0.0 | 0.9 | 91 |
+| finale | 2 | 5-5 | 107 | 0.0 | 1.5 | 0.7 | 5.0 | 102 |
+| float | 7 | 2-4 | 49 | 0.0 | 0.1 | 0.0 | 1.0 | 99 |
+| hang | 7 | 2-4 | 44 | 0.0 | 0.1 | 0.0 | 0.7 | 92 |
+| hook | 15 | 2-4 | 45 | 0.0 | 0.0 | 0.0 | 1.9 | 91 |
+| lasso | 10 | 3-5 | 37 | 0.0 | 0.0 | 0.0 | 1.0 | 91 |
+| long_way | 10 | 2-4 | 39 | 0.0 | 0.1 | 0.0 | 1.5 | 91 |
+| nest | 8 | 3-4 | 45 | 0.0 | 0.1 | 0.0 | 2.5 | 94 |
+| plain | 2 | 2-3 | 7 | 0.0 | 0.5 | 0.0 | 0.0 | 90 |
+| screw | 5 | 2-3 | 47 | 0.0 | 0.2 | 0.0 | 1.0 | 101 |
+| squatter | 6 | 2-3 | 49 | 0.2 | 0.2 | 0.3 | 1.7 | 91 |
+
+**Not what the design asked for (read this):**
+1. **Swap, Unwind and Post First produced no proven levels.** Swap: model-valid boards never replayed in physics. Unwind: the weave start is greedy-solvable or fails to compose. Post First: model-valid, 0 of 18 replayed (burying the wall under the wrapper contradicts the "early-moved rope on top" layering that physics needs). Their 14 slots are filled by Hook, Decoy, Long Way, Lasso and Chain (substitution is by the assembler, recorded as `planned` in `level-meta.json`). Finale: only 2 proven; 8 of its slots were substituted too (the two real Finales are levels 95 and 100). So the real archetype mix has no Swap/Unwind/Post First and few Finales, and the 90-100 stretch is mostly chains, nests and hooks rather than true multi-archetype finales.
+2. **Almost no levels need a "worse-first" move (M is about 0).** Difficulty comes from order regret and greedy-bot failure, not from forced detours. The doc's "M >= 1" rule would have rejected nearly everything, so the accept rule was: greedy bot fails AND (M>=1 or W>=1 or O>0 or random bots fail often). Plain Hook/Chain levels are therefore "easy to understand, a few ways to go wrong", not puzzles that need an unintuitive first move.
+3. **Necessity of weight, balloon, sticky and screw (fixed pin) is not proven.** The model cannot tell a held special pin from a plain one, and an anchor changes the route but not the move count. These are waived in the build check (31 levels, listed as "waived"). The levels do replay in physics, so they are solvable, but a plain pin might solve them too.
+4. Several boards are bunched in a small part of the screen with the rest empty (see the sheets). Not fixed.
+5. The 72.6-74 px Lasso/Screw gap was not tested separately; only the physics replay judges it.
+6. Prototype 4.7 (drape stability under gravity, no jitter) was not tested on its own, so 4.7 stays unticked. Hang and Float levels do replay solved.
+7. Model vs physics disagree far above the 5% target (about 70% of model-valid boards replay, 30-50% for some archetypes). Decision taken: the model is only a filter, every shipped level passed a real physics replay.
+8. Levels 1-2 are plain tangles (not in the doc's budget). The first weight, balloon, screw, elastic and sticky levels (12, 24, 18, 36, 49) are 2-3 ropes; level 14 is a 4-rope weight level because the 5-level window rule blocks two 2-rope weight levels two apart. Levels 12 and 24 are the 2-rope tier-0 kinds.
+9. Star times are a rough formula from the score (20 + 0.7 x score s for 3 stars); they need tester times (4.13).
+
+**Playtest these first (and why):**
+1. level_001 and level_002 - plain tangles; check they feel like a tutorial and the first drag works.
+2. level_012 - first weight pin (hang); level_024 - first balloon (float); level_018 - first fixed screw. These teach a new pin and their necessity is unproven.
+3. level_036 - first elastic rope (a hook level); level_049 - first sticky pin (a decoy level, 3 ropes or fewer).
+4. level_100 and level_095 - the two real Finales (5 ropes, scores 117 and 97); likeliest to be too hard.
+5. level_054, level_060, level_065, level_078 - Chains scoring 76-81, the hardest levels outside the finales; check the difficulty jump is fair.
+6. level_085 - Which Nail (3-rope weight level, score 58), the hardest hang level.
+7. level_099 - score 15, the level just before the last; it should be a breather-sized easy level, check it does not feel like a dead spot before the finale.
+
+**Questions left for Sean:** commit `.claude/agents/`? apply the pending `docs/design.md` and pin-types skill edits? (not touched without asking.)
 
 ## Log
 - Part A started. Tools live in new-game-project/tools/lvlgen/ (Python, standard library plus Pillow for images; Pillow installed with pip). Physics replay still uses tools/prove_levels.gd.
@@ -12,3 +58,16 @@ Run started 20 Dec. Source of truth: docs/level-design.md. Re-read this log and 
 - Model vs physics, second finding (the big one): the model ignored rope layering. A start board with crossings fails in physics unless the rope that moves FIRST in the solution lies on top at every crossing (a rope under another gets caught when dragged). With zero start crossings 13/18 replays pass; with one crossing and the layering set from the solution order ("early moves on top") 12/17; with the opposite layering 0/17; with random layering about 5/17. So the compose step now sets layering from the model's solution order, and start boards keep 1-3 crossings.
 - Disagreement is still far above 5% (about 30-60% of model-valid boards fail the physics replay, depending on tangle). Decision, logged because it breaks the task's 5% rule: the model stays a cheap filter and the real physics is the judge for every shipped level (replay_variants.gd tries 3 drag styles per candidate, 8 Godot processes in parallel, ~12 s per try). Cost is candidates, not correctness.
 - Necessity test semantics (my reading, since a held special pin behaves like a plain one): enabling kinds (elastic, sticky) are REQUIRED when the plain stand-in makes the level unsolvable or 2+ moves longer or lets a failing bot win; restricting kinds (weight, balloon, fixed-pin anchors) are REQUIRED when the plain / removed version is solved in 2+ fewer moves or the greedy bot then wins.
+
+## Part B progress (generators)
+
+Interpretations and decisions:
+- "M >= 1" (the best solution needs a worse-first move) would reject every plain Hook/Chain. Rule used: accept when the greedy bot fails AND (M >= 1, or W >= 1, or O > 0, or random bots fail often).
+- Lasso and Screw gaps of 72.6-74 px leave ~21 px between pin centres edge-to-edge; a rope might squeeze through. Physics replay judges this per level (a level that squeezes simply fails the replay and is dropped). No separate test was written.
+- Plain tangles (levels 1-2) are exempt from the greedy-bot rejection; they are the only archetype allowed to be greedy-solvable.
+- Hang/Float: only ONE pin of the special rope is a weight/balloon (the other is standard). Two weights made the physics replay fail every time.
+- Weight, balloon and sticky necessity cannot be proven in the abstract model (held pins behave normally). Waived and listed by the build check.
+
+Yields after tuning (model-valid out of attempts; physics pass is the share of those that replay in the real game):
+- Working: plain, hook, long_way, decoy, lasso (some greedy rejects), swap (tier 1 only), screw, hang, float_, chain (tier 0).
+- Low / not working yet: chain tiers 1-2 (make failed), nest (outer hook layers unroutable), squatter and finale (compose fails), unwind (weave start is greedy-solvable at tier 0, compose fails at tier 1), post_first (model-valid but 0 of 18 replay in physics).

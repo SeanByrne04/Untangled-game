@@ -29,7 +29,8 @@ def solved_routes(spec):
     for i, r in enumerate(spec["ropes"]):
         circles = [(p, g.PIN_CLEAR) for k, p in enumerate(pins) if k // 2 != i] + [(tuple(a), g.PIN_CLEAR) for a in spec.get("anchors", [])]
         walls = [s for q in routes for s in g.segs(q)]
-        route = r.get("route") or g.route(tuple(r["a"]), tuple(r["b"]), circles, walls)
+        straight = g.dist(tuple(r["a"]), tuple(r["b"]))
+        route = r.get("route") or g.route(tuple(r["a"]), tuple(r["b"]), circles, walls, straight * 2.4 + 160)
         if route is None:
             return None
         for q in routes:
@@ -119,7 +120,77 @@ def rope_numbers(spec, routes, rng):
     return out
 
 
-def make_start(spec, routes, slots, nums, rng, tries=400):
+def polar(p, ang, d):
+    return (p[0] + d * math.cos(ang), p[1] + d * math.sin(ang))
+
+
+def make_weave(spec, routes, slots, nums, rng, tries=200):
+    """Start boards for Unwind: the (roughly parallel) ropes lie twisted, crossing each other `twists` times, taking
+    turns on top. Returns paths and crossings with over/under already chosen."""
+    n = len(spec["ropes"])
+    twists = spec["start"].get("twists", 2)
+    slot_pts = [p for _, p in slots]
+    for _try in range(tries):
+        paths = []
+        for i, r in enumerate(spec["ropes"]):
+            a0, b0 = tuple(r["a"]), tuple(r["b"])
+            sh = 105.0 if i % 2 == 0 else -105.0
+            a = (a0[0] + sh, a0[1] + rng.uniform(-8, 8))
+            b = (b0[0] + sh, b0[1] + rng.uniform(-8, 8))
+            want = nums[i][1]
+            d = g.dist(a, b)
+            if want < d * 1.01:
+                break
+            u = g.unit(g.sub(b, a))
+            nrm = (-u[1], u[0])
+            pts = 14
+            lo, hi = 0.0, 220.0
+            phase = (math.pi if i % 2 else 0.0)
+
+            def make(amp):
+                out = []
+                for k in range(pts + 1):
+                    t = k / pts
+                    lat = amp * math.sin(2 * math.pi * twists * t / 2 + phase) * math.sin(math.pi * t) ** 0.5
+                    out.append((a[0] + (b[0] - a[0]) * t + nrm[0] * lat, a[1] + (b[1] - a[1]) * t + nrm[1] * lat))
+                return out
+            for _ in range(40):
+                mid = (lo + hi) / 2
+                if g.length(make(mid)) < want:
+                    lo = mid
+                else:
+                    hi = mid
+            path = make((lo + hi) / 2)
+            if any(not (30 <= x <= 690 and 110 <= y <= 1180) for x, y in path):
+                break
+            paths.append(path)
+        if len(paths) != n:
+            continue
+        ends = [p for path in paths for p in (path[0], path[-1])]
+        if any(g.dist(ends[i], ends[j]) < FINGER_GAP for i in range(len(ends)) for j in range(i + 1, len(ends)) if i // 2 != j // 2):
+            continue
+        if any(g.dist(p, s) < 100 for p in ends for s in slot_pts):
+            continue
+        crossings = []
+        for i in range(n):
+            for j in range(i + 1, n):
+                hits = sorted(g.path_crossings(paths[i], paths[j]), key=lambda h: h[1])
+                for k, h in enumerate(hits):
+                    crossings.append((i, j, h, k % 2 == 0))
+        if len(crossings) < twists:
+            continue
+        return paths, [(i, j, h, top_i) for i, j, h, top_i in crossings]
+    return None
+
+
+WHY = {}
+
+
+def why(k):
+    WHY[k] = WHY.get(k, 0) + 1
+
+
+def make_start(spec, routes, slots, nums, rng, tries=150):
     """Start ends and zigzag paths. Every end is at least 100 px from every slot (unless the spec asks
     for a pre-seated or squatting end) and at least FINGER_GAP from the ends of other ropes."""
     n = len(spec["ropes"])
@@ -135,46 +206,57 @@ def make_start(spec, routes, slots, nums, rng, tries=400):
             want = nums[i][1]
             made = None
             for _t in range(60):
-                a = (rng.uniform(70, 650), rng.uniform(150, 1110))
-                b = (rng.uniform(70, 650), rng.uniform(150, 1110))
-                # Reach: the end that stays put must be within the rope's length of the slot the other end goes to first.
                 ra = tuple(spec["ropes"][i]["a"])
                 rb = tuple(spec["ropes"][i]["b"])
+                dlen = rng.uniform(0.84, 0.95) * want
                 if rng.random() < 0.5:
-                    ang, rad = rng.uniform(0, 2 * math.pi), rng.uniform(110, max(111, 0.88 * want))
-                    b = (ra[0] + rad * math.cos(ang), ra[1] + rad * math.sin(ang))
+                    # b stays put within reach of slot a; a is placed one rope-length away from b.
+                    b = polar(ra, rng.uniform(0, 2 * math.pi), rng.uniform(110, max(111, 0.88 * want)))
+                    a = polar(b, rng.uniform(0, 2 * math.pi), dlen)
                 else:
-                    ang, rad = rng.uniform(0, 2 * math.pi), rng.uniform(110, max(111, 0.88 * want))
-                    a = (rb[0] + rad * math.cos(ang), rb[1] + rad * math.sin(ang))
+                    a = polar(rb, rng.uniform(0, 2 * math.pi), rng.uniform(110, max(111, 0.88 * want)))
+                    b = polar(a, rng.uniform(0, 2 * math.pi), dlen)
                 if not (g.BOARD[0] + 45 <= a[0] <= g.BOARD[2] - 45 and 150 <= a[1] <= 1110 and g.BOARD[0] + 45 <= b[0] <= g.BOARD[2] - 45 and 150 <= b[1] <= 1110):
+                    why("off board")
                     continue
                 forced = []
+                near = start.get("near", {}).get(2 * i)
+                if near is not None:
+                    a = polar(near, rng.uniform(0, 2 * math.pi), rng.uniform(102, 150))
+                    b = polar(a, rng.uniform(0, 2 * math.pi), dlen)
                 if start.get("pre") == i:
                     a = ra
-                    b = (ra[0] + rng.uniform(110, 0.85 * want) * math.cos(rng.uniform(0, 6.28)), ra[1] + rng.uniform(110, 0.85 * want) * math.sin(rng.uniform(0, 6.28)))
+                    b = polar(a, rng.uniform(0, 2 * math.pi), dlen)
                     forced.append(0)
                 if start.get("squat") and start["squat"][0] == i:
                     _, e, si = start["squat"]
                     if e == 0:
                         a = slots[si][1]
+                        b = polar(a, rng.uniform(0, 2 * math.pi), dlen)
                         forced.append(0)
                     else:
                         b = slots[si][1]
+                        a = polar(b, rng.uniform(0, 2 * math.pi), dlen)
                         forced.append(1)
                 d = g.dist(a, b)
                 if d < 0.82 * want or d > 0.97 * want or d < min(140, 0.4 * want):
+                    why("distance")
                     continue
                 if any(g.dist(p, s) < 100 for k, p in enumerate((a, b)) for s in slot_pts if k not in forced):
+                    why("near slot")
                     continue
                 if any(g.dist(p, e) < FINGER_GAP for p in (a, b) for e in ends):
+                    why("finger")
                     continue
                 # Keep clear of the solved routes of the other ropes, so a replayed drag has room to pass.
-                if any(g.path_point_dist(routes[j], p) < 95 for j in range(n) if j != i for p in (a, b)):
+                if any(g.path_point_dist(routes[j], p) < 95 for j in range(n) if j != i for k, p in enumerate((a, b)) if k not in forced):
+                    why("near route")
                     continue
                 if any(g.dist(p, an) < 80 for p in (a, b) for an in anchors):
                     continue
                 path = zigzag(rng, a, b, want, rng.choice([2, 3, 4]))
                 if path is None:
+                    why("zigzag")
                     continue
                 if any(g.path_point_dist(path, an) < 44 for an in anchors):
                     continue
@@ -212,7 +294,8 @@ def compose(spec, rng, level_id="cand"):
     if slot_problems(slots, spec.get("anchors", [])):
         return None
     nums = rope_numbers(spec, routes, rng)
-    built = make_start(spec, routes, slots, nums, rng)
+    weave = spec.get("start", {}).get("weave")
+    built = make_weave(spec, routes, slots, nums, rng) if weave else make_start(spec, routes, slots, nums, rng)
     if built is None:
         return None
     paths, crossings = built
@@ -230,8 +313,13 @@ def compose(spec, rng, level_id="cand"):
         ropes.append({"color": r["color"], "length": round(length, 2), "pins": list(r.get("pins", ["standard", "standard"])),
                       "type": r.get("type", "normal"), "path": out_path})
     cross = []
-    for i, j, h in crossings:
-        over, under = (i, j) if rank[i] < rank[j] else (j, i)
+    for cr in crossings:
+        if weave:
+            i, j, h, top_i = cr
+            over, under = (i, j) if top_i else (j, i)
+        else:
+            i, j, h = cr
+            over, under = (i, j) if rank[i] < rank[j] else (j, i)
         cross.append({"over": over, "under": under, "at": [round(h[0]), round(h[1])]})
     level = {
         "version": 2, "id": level_id, "seed": rng.randrange(1 << 30), "hand_edited": True, "generator": "designed",
@@ -242,7 +330,27 @@ def compose(spec, rng, level_id="cand"):
     }
     if any(r.get("loose") for r in spec["ropes"]):
         level["loose"] = True
+    level["design"] = {"arch": spec.get("arch"), "tier": spec.get("tier", 0), "special": spec.get("special", "-"),
+                       "weave": bool(weave), "bury": spec.get("start", {}).get("bury") is not None,
+                       "squat": bool(spec.get("start", {}).get("squat")), "pre": spec.get("start", {}).get("pre") is not None,
+                       "decoys": len(spec.get("extra_slots", [])), "any_pair": bool(spec.get("any_pair"))}
     return level, routes
+
+
+def apply_layering(level, moves):
+    """Early moves on top: at every start crossing the rope that the solution moves first lies over the other.
+    Unwind keeps its twists; Post First puts the wall (rope 0) under the wrapper (rope 1)."""
+    if level["design"].get("weave"):
+        return
+    first = {}
+    for i, mv in enumerate(moves):
+        first.setdefault(mv[0] // 2, i)
+    for c in level["crossings"]:
+        a, b = c["over"], c["under"]
+        early = a if first.get(a, 99) <= first.get(b, 99) else b
+        c["over"], c["under"] = early, (b if early == a else a)
+        if level["design"].get("bury") and {a, b} == {0, 1}:
+            c["over"], c["under"] = 1, 0
 
 
 def to_waypoints(model, state, mv, style="walk"):

@@ -155,15 +155,9 @@ func _test_level_files() -> void:
 	_check(_crossing_top_names() == tops, "Reset restores the file's over/under (%s)" % tops)
 
 
-## Loads the hand-made level the tests below were written for (the ladder is ordered by
-## difficulty, so it is no longer always the first file).
+## Loads the hand-made level the tests below were written for (a fixture, so the ladder is free to change).
 func _load_hand_level() -> void:
-	var paths: PackedStringArray = Level.level_paths()
-	for k in paths.size():
-		if LevelData.from_file(paths[k]).generator == "hand":
-			level.load_level(k)
-			return
-	level.load_level(0)
+	level.apply_level_data(LevelData.from_file("res://tests/fixtures/hand_level.json"))
 
 
 func _check(cond: bool, msg: String) -> void:
