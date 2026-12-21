@@ -71,6 +71,7 @@ var _specs: Array[Dictionary] = []
 var _crossing_tops: Array[Dictionary] = []
 var _anchors: PackedVector2Array = PackedVector2Array()
 var _level_label: Label
+var _caption_label: Label
 var _stress: bool = false
 var _held_touch: int = -1
 ## Pin under the finger that hasn't passed the drag threshold yet.
@@ -266,6 +267,8 @@ func apply_level_data(level_data: LevelData) -> void:
 	data = level_data
 	star_times = level_data.star_times.duplicate()
 	_level_label.text = "Level %d" % (level_index + 1)
+	_caption_label.text = level_data.caption
+	_caption_label.visible = true
 
 
 ## Debug stress layout (performance check, roadmap 1.6): three wavy horizontal ropes woven
@@ -406,6 +409,9 @@ func _physics_process(delta: float) -> void:
 	if paused:
 		return
 	step_world(delta)
+	var held: Pin = world.held_pin
+	for slot in slots:
+		slot.lit = held != null and slot.is_free() and slot.color == held.color
 	if not won and is_solved():
 		won = true
 		Haptics.buzz(Haptics.WIN_MS)
@@ -445,6 +451,7 @@ func set_active(on: bool) -> void:
 func tick_timer(delta: float) -> void:
 	if not timer_started and world.held_pin != null:
 		timer_started = true
+		_caption_label.visible = false
 	if timer_started and not won:
 		elapsed += delta
 		_update_timer_label()
@@ -607,6 +614,14 @@ func _build_hud() -> void:
 	pause.pressed.connect(set_paused.bind(true))
 	layer.add_child(pause)
 
+	_caption_label = Label.new()
+	_caption_label.position = Vector2(60, 78)
+	_caption_label.size = Vector2(VIEW_SIZE.x - 120, 40)
+	_caption_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_caption_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_caption_label.add_theme_font_size_override("font_size", 26)
+	layer.add_child(_caption_label)
+
 	_level_label = Label.new()
 	_level_label.position = Vector2(0, 18)
 	_level_label.size = Vector2(VIEW_SIZE.x, 50)
@@ -633,6 +648,7 @@ func _update_timer_label() -> void:
 	_timer_label.text = format_time(elapsed)
 	_timer_label.add_theme_color_override("font_color", Look.text)
 	_level_label.add_theme_color_override("font_color", Look.text.lerp(Look.board, 0.25))
+	_caption_label.add_theme_color_override("font_color", Look.text.lerp(Look.board, 0.25))
 
 
 func _update_hud() -> void:

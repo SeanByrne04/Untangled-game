@@ -204,5 +204,6 @@
 		"any_pair": false,
 		"moves": 4,
 		"variant": 0
-	}
+	},
+	"caption": "Balloon pins float up until something stops them."
 }

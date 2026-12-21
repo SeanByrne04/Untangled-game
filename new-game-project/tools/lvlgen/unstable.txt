@@ -1,0 +1,5 @@
+# Candidates whose start board settles into fewer crossings in the real physics (smoke test "starts tangled" failures).
+cand_post_first_0_x_9902_1
+cand_post_first_1_x_10009_0
+cand_post_first_1_x_10004_0
+cand_post_first_0_x_9507_3

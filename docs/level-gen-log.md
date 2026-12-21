@@ -1,6 +1,6 @@
 # Level generation log
 
-Run started 20 Dec. Source of truth: docs/level-design.md. Re-read this log and that doc after any context compaction.
+Run started 20 Dec. Second run 21 Dec (fix Swap, Unwind, Post First; slot halo; intro captions). Source of truth: docs/level-design.md. Re-read this log and that doc after any context compaction.
 
 ## Report
 
@@ -30,7 +30,7 @@ Run started 20 Dec. Source of truth: docs/level-design.md. Re-read this log and 
 | squatter | 6 | 2-3 | 49 | 0.2 | 0.2 | 0.3 | 1.7 | 91 |
 
 **Not what the design asked for (read this):**
-1. **Swap, Unwind and Post First produced no proven levels.** Swap: model-valid boards never replayed in physics. Unwind: the weave start is greedy-solvable or fails to compose. Post First: model-valid, 0 of 18 replayed (burying the wall under the wrapper contradicts the "early-moved rope on top" layering that physics needs). Their 14 slots are filled by Hook, Decoy, Long Way, Lasso and Chain (substitution is by the assembler, recorded as `planned` in `level-meta.json`). Finale: only 2 proven; 8 of its slots were substituted too (the two real Finales are levels 95 and 100). So the real archetype mix has no Swap/Unwind/Post First and few Finales, and the 90-100 stretch is mostly chains, nests and hooks rather than true multi-archetype finales.
+1. **Swap, Unwind and Post First now make real levels (second run, 21 Dec).** Swap: 4 levels (7, 33, 62, 88); it works once tier 0 candidates were mass-produced (the greedy bot rejects 95% of attempts, so the yield is cheap in physics but heavy in attempts). Unwind was rewritten: it is now a 3-rope Chain whose start has 3-4 crossings (a twisted start), because a two-rope weave is either greedy-solvable or cannot be composed. 4 levels (15, 39, 63, 90). Post First was changed to a Hook start with 2+ crossings between the wall and the wrapper, both lying with the first-moved rope on top (the old "wall under wrapper" layering fought the physics). It is the weakest: only 1 level (10), because a double crossing between two ropes often settles into one crossing in the real physics (smoke test "starts tangled" failure). Three such candidates are blocked in `unstable.txt`. Budget was 5 Swap, 5 Unwind, 4 Post First; the gaps are filled by other archetypes. Finale: still only 2 proven.
 2. **Almost no levels need a "worse-first" move (M is about 0).** Difficulty comes from order regret and greedy-bot failure, not from forced detours. The doc's "M >= 1" rule would have rejected nearly everything, so the accept rule was: greedy bot fails AND (M>=1 or W>=1 or O>0 or random bots fail often). Plain Hook/Chain levels are therefore "easy to understand, a few ways to go wrong", not puzzles that need an unintuitive first move.
 3. **Necessity of weight, balloon, sticky and screw (fixed pin) is not proven.** The model cannot tell a held special pin from a plain one, and an anchor changes the route but not the move count. These are waived in the build check (31 levels, listed as "waived"). The levels do replay in physics, so they are solvable, but a plain pin might solve them too.
 4. Several boards are bunched in a small part of the screen with the rest empty (see the sheets). Not fixed.
@@ -71,3 +71,10 @@ Interpretations and decisions:
 Yields after tuning (model-valid out of attempts; physics pass is the share of those that replay in the real game):
 - Working: plain, hook, long_way, decoy, lasso (some greedy rejects), swap (tier 1 only), screw, hang, float_, chain (tier 0).
 - Low / not working yet: chain tiers 1-2 (make failed), nest (outer hook layers unroutable), squatter and finale (compose fails), unwind (weave start is greedy-solvable at tier 0, compose fails at tier 1), post_first (model-valid but 0 of 18 replay in physics).
+
+## Second run (21 Dec)
+- Swap: 0 -> 4 levels. Cause of "never replays" was old; after the compose fixes tier 0 passes physics (53 of 63 model-valid in pool6).
+- Unwind: new design (twisted 3-rope Chain, 3-4 crossings). Two same-pair crossings under 45 px apart are rejected at generation; the assembler also drops candidates in `unstable.txt`.
+- Post First: Hook start, 2+ wall/wrapper crossings, default layering. About half of such starts settle into one crossing in physics (smoke test failure), so only 1 level survives (level 10).
+- Assembler: the level before a breather must score above the breather's cheapest candidate (otherwise the breather slot ended up empty).
+- Game: free slots of the held pin's colour show a soft halo (`Slot.lit`); levels that first use weight, balloon, screw, elastic and sticky carry a one-line `caption` shown until the first drag.

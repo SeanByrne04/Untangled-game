@@ -13,10 +13,18 @@ import shutil
 from . import check_build, curriculum, rules
 
 GENERATOR = "designed2"
+CAPTIONS = {
+    "weight": "Weight pins drop and hang from whatever they land on.",
+    "balloon": "Balloon pins float up until something stops them.",
+    "screw": "The screwed end never moves. Bring the other end to its slot.",
+    "elastic": "Stretchy ropes pull longer, then spring back when let go.",
+    "sticky": "Sticky pins cling to the nearest rope when you let go.",
+}
 
 
 def load_pool(dirs):
     pool = []
+    unstable = {l.strip() for l in open(os.path.join(os.path.dirname(__file__), "unstable.txt")) if l.strip() and not l.startswith("#")}
     for d in dirs:
         mp = os.path.join(d, "meta.json")
         if not os.path.exists(mp):
@@ -25,17 +33,17 @@ def load_pool(dirs):
         for name, m in meta.items():
             path = os.path.join(d, name + ".json")
             bad = [l for l, req in m.get("necessity", []) if not req and l.split()[0] not in check_build.WAIVED]
-            if os.path.exists(path) and not bad and not fragile(path):
+            if os.path.exists(path) and not bad and name not in unstable and not fragile(path):
                 pool.append({"name": name, "path": path, "meta": m})
     return pool
 
 
 def fragile(path):
-    """True when two crossings of one rope pair sit within 70 px: the physics settles that start into fewer crossings."""
+    """True when two crossings of one rope pair sit within 45 px: the physics settles that start into fewer crossings."""
     cr = json.load(open(path))["crossings"]
     for i, a in enumerate(cr):
         for b in cr[i + 1:]:
-            if {a["over"], a["under"]} == {b["over"], b["under"]} and (abs(a["at"][0] - b["at"][0]) ** 2 + abs(a["at"][1] - b["at"][1]) ** 2) ** 0.5 < 70:
+            if {a["over"], a["under"]} == {b["over"], b["under"]} and (abs(a["at"][0] - b["at"][0]) ** 2 + abs(a["at"][1] - b["at"][1]) ** 2) ** 0.5 < 45:
                 return True
     return False
 
@@ -91,8 +99,16 @@ def choose(pool, plan, seed=1):
     sigs = []
     quota = {"pre": 0, "squat": 0}
     counts = {}
+    by_pos = {s_["pos"]: s_ for s_ in plan}
     for slot in plan:
         p = slot["pos"]
+        # The level before a breather must score above the breather's cheapest candidate, or nothing can follow it.
+        nxt = by_pos.get(p + 1)
+        floor = 0.0
+        if nxt and nxt["breather"]:
+            sc = [e["meta"]["score"] for e in pool if e["name"] not in used and matches(e, nxt)
+                  and not (p + 1 in (12, 18, 24, 36, 49) and (e["meta"]["ropes"] > 3 or (p + 1 in (12, 24) and e["meta"]["tier"] != 0)))]
+            floor = min(sc) + 1 if sc else 0.0
         recent = [(chosen[q]["meta"]["arch"], chosen[q]["meta"]["ropes"], special_of(chosen[q]["meta"])) for q in range(max(1, p - 4), p) if q in chosen]
         cands = []
         for use_native in (True, False):
@@ -104,6 +120,8 @@ def choose(pool, plan, seed=1):
                     continue
                 if p in (12, 18, 24, 36, 49) and (m["ropes"] > 3 or (p in (12, 24) and m["tier"] != 0)):
                     continue  # the level that introduces a special pin stays small and plain
+                if m["score"] < floor:
+                    continue
                 if m["score"] > 85 and p < 95:
                     continue  # the finales sit at the end of the ladder
                 if counts.get(m["arch"], 0) >= 15:
@@ -152,6 +170,7 @@ def write_levels(levels_dir, meta_file, chosen, archive_old):
         os.makedirs(archive, exist_ok=True)
         shutil.move(f, os.path.join(archive, os.path.basename(f)))
     out_meta = {}
+    seen = set()
     for p, e in sorted(chosen.items()):
         lv = json.load(open(e["path"]))
         lv.pop("variants", None)
@@ -161,6 +180,10 @@ def write_levels(levels_dir, meta_file, chosen, archive_old):
         lv["difficulty"] = 1 + (p - 1) * 9 // 99
         three = round(20 + 0.7 * e["meta"]["score"])
         lv["star_times"] = [three, round(three * 2.2)]
+        sp = special_of(e["meta"])
+        if sp in CAPTIONS and sp not in seen:
+            lv["caption"] = CAPTIONS[sp]  # shown until the first drag; the level that first uses a pin type
+            seen.add(sp)
         json.dump(lv, open(os.path.join(levels_dir, "level_%03d.json" % p), "w"), indent="\t")
         m = dict(e["meta"])
         m["pos"] = p

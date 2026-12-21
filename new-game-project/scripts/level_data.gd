@@ -28,6 +28,8 @@ var hand_edited: bool = false
 var generator: String = ""
 var difficulty: int = 0
 ## [3-star time, 2-star time] in seconds, ascending.
+## Optional one-line hint shown until the first drag (new pin types).
+var caption: String = ""
 var star_times: Array[float] = []
 ## Each: {color: String, at: Vector2} - anywhere on the board.
 var slots: Array[Dictionary] = []
@@ -68,6 +70,7 @@ static func from_dict(d: Dictionary) -> LevelData:
 	level.hand_edited = bool(d.get("hand_edited", false))
 	level.generator = str(d.get("generator", ""))
 	level.difficulty = int(d.get("difficulty", 0))
+	level.caption = str(d.get("caption", ""))
 
 	var times: Array = d.get("star_times", [])
 	if times.size() != 2 or float(times[0]) <= 0.0 or float(times[1]) <= float(times[0]):

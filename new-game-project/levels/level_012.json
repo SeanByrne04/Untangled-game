@@ -233,5 +233,6 @@
 		"any_pair": false,
 		"moves": 4,
 		"variant": 0
-	}
+	},
+	"caption": "Weight pins drop and hang from whatever they land on."
 }

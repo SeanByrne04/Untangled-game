@@ -279,7 +279,10 @@ def make_start(spec, routes, slots, nums, rng, tries=150):
             for j in range(i + 1, n):
                 for h in g.path_crossings(paths[i], paths[j]):
                     crossings.append((i, j, h))
-        if not MIN_CROSS <= len(crossings) <= MAX_CROSS:
+        if not start.get("twist", MIN_CROSS) <= len(crossings) <= MAX_CROSS:
+            continue
+        # Two crossings of one rope pair close together settle into fewer in the physics ("fragile" start).
+        if any(a[0] == b[0] and a[1] == b[1] and g.dist(a[2], b[2]) < 45 for k, a in enumerate(crossings) for b in crossings[k + 1:]):
             continue
         return paths, crossings
     return None
@@ -339,7 +342,7 @@ def compose(spec, rng, level_id="cand"):
 
 def apply_layering(level, moves):
     """Early moves on top: at every start crossing the rope that the solution moves first lies over the other.
-    Unwind keeps its twists; Post First puts the wall (rope 0) under the wrapper (rope 1)."""
+    Unwind keeps its twists; Post First needs 2+ crossings between wall and wrapper (a tangled start)."""
     if level["design"].get("weave"):
         return
     first = {}
@@ -349,8 +352,6 @@ def apply_layering(level, moves):
         a, b = c["over"], c["under"]
         early = a if first.get(a, 99) <= first.get(b, 99) else b
         c["over"], c["under"] = early, (b if early == a else a)
-        if level["design"].get("bury") and {a, b} == {0, 1}:
-            c["over"], c["under"] = 1, 0
 
 
 def to_waypoints(model, state, mv, style="walk"):

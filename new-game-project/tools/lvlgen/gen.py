@@ -71,7 +71,7 @@ def build(arch_name, tier, rng, special=None, index=0, stats=None):
     moves, expanded = m.solve(max_states=12000, max_depth=10)
     if moves is None:
         return reject("model unsolved")
-    if level["design"]["bury"] and not any({c["over"], c["under"]} == {0, 1} for c in level["crossings"]):
+    if level["design"]["bury"] and sum({c["over"], c["under"]} == {0, 1} for c in level["crossings"]) < 2:
         return reject("no buried crossing")
     compose.apply_layering(level, moves)
     if level["design"]["weave"] and len(level["crossings"]) < 2:
