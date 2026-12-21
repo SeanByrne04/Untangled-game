@@ -14,23 +14,28 @@ Run started 20 Dec. Second run 21 Dec (fix Swap, Unwind, Post First; slot halo; 
 
 **Metrics per archetype (levels actually in the ladder; M = worse-first moves, W = wraps, O = detour, R = order regret):**
 
-| archetype | levels | ropes | avg score | avg M | avg W | avg O | avg R | min pin gap (px) |
-|---|---|---|---|---|---|---|---|---|
-| chain | 15 | 3-4 | 62 | 0.2 | 0.3 | 0.1 | 3.4 | 93 |
-| decoy | 13 | 2-3 | 33 | 0.0 | 0.0 | 0.0 | 0.9 | 91 |
-| finale | 2 | 5-5 | 107 | 0.0 | 1.5 | 0.7 | 5.0 | 102 |
-| float | 7 | 2-4 | 49 | 0.0 | 0.1 | 0.0 | 1.0 | 99 |
-| hang | 7 | 2-4 | 44 | 0.0 | 0.1 | 0.0 | 0.7 | 92 |
-| hook | 15 | 2-4 | 45 | 0.0 | 0.0 | 0.0 | 1.9 | 91 |
-| lasso | 10 | 3-5 | 37 | 0.0 | 0.0 | 0.0 | 1.0 | 91 |
-| long_way | 10 | 2-4 | 39 | 0.0 | 0.1 | 0.0 | 1.5 | 91 |
-| nest | 8 | 3-4 | 45 | 0.0 | 0.1 | 0.0 | 2.5 | 94 |
-| plain | 2 | 2-3 | 7 | 0.0 | 0.5 | 0.0 | 0.0 | 90 |
-| screw | 5 | 2-3 | 47 | 0.0 | 0.2 | 0.0 | 1.0 | 101 |
-| squatter | 6 | 2-3 | 49 | 0.2 | 0.2 | 0.3 | 1.7 | 91 |
+| archetype | levels | ropes | avg score |
+|---|---|---|---|
+| chain | 15 | 3-4 | 56 |
+| decoy | 8 | 2-3 | 30 |
+| finale | 3 | 4-5 | 90 |
+| float | 7 | 2-4 | 45 |
+| hang | 7 | 2-4 | 42 |
+| hook | 15 | 2-4 | 41 |
+| lasso | 7 | 3-5 | 41 |
+| long_way | 7 | 2-4 | 39 |
+| nest | 7 | 3-4 | 45 |
+| plain | 2 | 2-3 | 4 |
+| post_first | 4 | 2-3 | 43 |
+| screw | 5 | 2-3 | 46 |
+| squatter | 5 | 2-3 | 49 |
+| swap | 4 | 2-4 | 34 |
+| unwind | 4 | 3-3 | 60 | 
+
+(Second run: avg M, W, O, R columns not recomputed; see level-meta.json.)
 
 **Not what the design asked for (read this):**
-1. **Swap, Unwind and Post First now make real levels (second run, 21 Dec).** Swap: 4 levels (7, 33, 62, 88); it works once tier 0 candidates were mass-produced (the greedy bot rejects 95% of attempts, so the yield is cheap in physics but heavy in attempts). Unwind was rewritten: it is now a 3-rope Chain whose start has 3-4 crossings (a twisted start), because a two-rope weave is either greedy-solvable or cannot be composed. 4 levels (15, 39, 63, 90). Post First was changed to a Hook start with 2+ crossings between the wall and the wrapper, both lying with the first-moved rope on top (the old "wall under wrapper" layering fought the physics). It is the weakest: only 1 level (10), because a double crossing between two ropes often settles into one crossing in the real physics (smoke test "starts tangled" failure). Three such candidates are blocked in `unstable.txt`. Budget was 5 Swap, 5 Unwind, 4 Post First; the gaps are filled by other archetypes. Finale: still only 2 proven.
+1. **Swap, Unwind and Post First now make real levels (second run, 21 Dec).** Swap: 4 levels (7, 33, 62, 88); it works once tier 0 candidates were mass-produced (the greedy bot rejects 95% of attempts, so the yield is cheap in physics but heavy in attempts). Unwind was rewritten: it is now a 3-rope Chain whose start has 3-4 crossings (a twisted start), because a two-rope weave is either greedy-solvable or cannot be composed. 4 levels (15, 39, 63, 90). Post First was changed to a Hook start with 2+ crossings between the wall and the wrapper, both lying with the first-moved rope on top (the old "wall under wrapper" layering fought the physics). It is the weakest: 4 levels (10, 55, 69, 85) after a start-stability screen (`tests/check_starts.gd`) dropped every candidate whose start settles into fewer crossings, because a double crossing between two ropes often settles into one crossing in the real physics (smoke test "starts tangled" failure). Three such candidates are blocked in `unstable.txt`. Budget was 5 Swap, 5 Unwind, 4 Post First; the gaps are filled by other archetypes. Finale: 3 proven (70, 95, 100); a 4-5 rope squatter start rarely replays in physics (1 of 32).
 2. **Almost no levels need a "worse-first" move (M is about 0).** Difficulty comes from order regret and greedy-bot failure, not from forced detours. The doc's "M >= 1" rule would have rejected nearly everything, so the accept rule was: greedy bot fails AND (M>=1 or W>=1 or O>0 or random bots fail often). Plain Hook/Chain levels are therefore "easy to understand, a few ways to go wrong", not puzzles that need an unintuitive first move.
 3. **Necessity of weight, balloon, sticky and screw (fixed pin) is not proven.** The model cannot tell a held special pin from a plain one, and an anchor changes the route but not the move count. These are waived in the build check (31 levels, listed as "waived"). The levels do replay in physics, so they are solvable, but a plain pin might solve them too.
 4. Several boards are bunched in a small part of the screen with the rest empty (see the sheets). Not fixed.
@@ -78,3 +83,4 @@ Yields after tuning (model-valid out of attempts; physics pass is the share of t
 - Post First: Hook start, 2+ wall/wrapper crossings, default layering. About half of such starts settle into one crossing in physics (smoke test failure), so only 1 level survives (level 10).
 - Assembler: the level before a breather must score above the breather's cheapest candidate (otherwise the breather slot ended up empty).
 - Game: free slots of the held pin's colour show a soft halo (`Slot.lit`); levels that first use weight, balloon, screw, elastic and sticky carry a one-line `caption` shown until the first drag.
+- `tests/check_starts.gd DIR...` screens candidate pools for starts that settle into fewer crossings (124 of 555 failed, mostly Post First and Unwind); failures are listed in `tools/lvlgen/unstable.txt`. Post First start now needs 2+ total crossings at generation, which lifted yield from 2 to 29.

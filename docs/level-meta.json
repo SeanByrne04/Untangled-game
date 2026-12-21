@@ -92,24 +92,24 @@
   "ropes": 2,
   "metrics": {
    "solved": true,
-   "expanded": 4,
+   "expanded": 6,
    "moves": 4,
    "M": 0,
    "W": 0,
    "O": 0.0,
    "greedy_solves": false,
-   "G": 0.32786885245901637,
+   "G": 0.5737704918032787,
    "R": 0,
-   "Dmax": 1.01,
-   "Dmean": 1.005
+   "Dmax": 1.0,
+   "Dmean": 1.0
   },
-  "score": 5.1,
+  "score": 8.6,
   "start": {
    "correct": 0,
    "wrong": 0,
-   "min_start_to_slot": 123.96676974092695
+   "min_start_to_slot": 119.60418052894298
   },
-  "spacing": 97.3,
+  "spacing": 113.8,
   "necessity": [],
   "design": {
    "arch": "decoy",
@@ -126,7 +126,7 @@
   },
   "planned": "decoy",
   "pos": 3,
-  "source": "cand_decoy_0_x_1001_0"
+  "source": "cand_decoy_0_x_1003_2"
  },
  "level_004": {
   "arch": "hook",
@@ -401,16 +401,16 @@
    "greedy_solves": false,
    "G": 1.0,
    "R": 1,
-   "Dmax": 2.36,
-   "Dmean": 1.68
+   "Dmax": 1.658,
+   "Dmean": 1.329
   },
-  "score": 43.4,
+  "score": 32.9,
   "start": {
    "correct": 0,
    "wrong": 0,
-   "min_start_to_slot": 127.78360614726759
+   "min_start_to_slot": 132.77620268707796
   },
-  "spacing": 92.4,
+  "spacing": 101.8,
   "necessity": [],
   "design": {
    "arch": "post_first",
@@ -427,7 +427,7 @@
   },
   "planned": "post_first",
   "pos": 10,
-  "source": "cand_post_first_0_x_9902_0"
+  "source": "cand_post_first_0_x_10104_0"
  },
  "level_011": {
   "arch": "hook",
@@ -522,33 +522,33 @@
  },
  "level_013": {
   "arch": "hook",
-  "tier": 1,
+  "tier": 2,
   "special": "-",
-  "ropes": 3,
+  "ropes": 4,
   "metrics": {
    "solved": true,
-   "expanded": 6,
-   "moves": 6,
+   "expanded": 8,
+   "moves": 8,
    "M": 0,
    "W": 0,
    "O": 0.0,
    "greedy_solves": false,
    "G": 1.0,
    "R": 2,
-   "Dmax": 1.654,
-   "Dmean": 1.395
+   "Dmax": 1.604,
+   "Dmean": 1.264
   },
-  "score": 40.8,
+  "score": 40.1,
   "start": {
    "correct": 0,
    "wrong": 0,
-   "min_start_to_slot": 129.358416811586
+   "min_start_to_slot": 100.81274720986428
   },
-  "spacing": 108.5,
+  "spacing": 93.9,
   "necessity": [],
   "design": {
    "arch": "hook",
-   "tier": 1,
+   "tier": 2,
    "special": "-",
    "weave": false,
    "bury": false,
@@ -556,12 +556,12 @@
    "pre": false,
    "decoys": 0,
    "any_pair": false,
-   "moves": 6,
+   "moves": 8,
    "variant": 0
   },
   "planned": "hook",
   "pos": 13,
-  "source": "cand_hook_1_x_1103_0"
+  "source": "cand_hook_2_x_1203_0"
  },
  "level_014": {
   "arch": "hang",
@@ -747,29 +747,29 @@
  },
  "level_018": {
   "arch": "screw",
-  "tier": 0,
+  "tier": 2,
   "special": "screw",
-  "ropes": 2,
+  "ropes": 3,
   "metrics": {
    "solved": true,
-   "expanded": 4,
-   "moves": 4,
+   "expanded": 6,
+   "moves": 6,
    "M": 0,
    "W": 0,
    "O": 0.0,
    "greedy_solves": false,
    "G": 1.0,
    "R": 1,
-   "Dmax": 1.585,
-   "Dmean": 1.293
+   "Dmax": 1.67,
+   "Dmean": 1.223
   },
-  "score": 31.8,
+  "score": 33.0,
   "start": {
    "correct": 0,
    "wrong": 0,
-   "min_start_to_slot": 118.37554646125184
+   "min_start_to_slot": 103.55645803135609
   },
-  "spacing": 137.5,
+  "spacing": 117.2,
   "necessity": [
    [
     "anchor 0",
@@ -778,7 +778,7 @@
   ],
   "design": {
    "arch": "screw",
-   "tier": 0,
+   "tier": 2,
    "special": "screw",
    "weave": false,
    "bury": false,
@@ -786,12 +786,12 @@
    "pre": false,
    "decoys": 0,
    "any_pair": false,
-   "moves": 4,
+   "moves": 6,
    "variant": 0
   },
   "planned": "screw",
   "pos": 18,
-  "source": "cand_screw_0_x_1002_2"
+  "source": "cand_screw_2_x_5201_1"
  },
  "level_019": {
   "arch": "chain",
@@ -800,7 +800,7 @@
   "ropes": 4,
   "metrics": {
    "solved": true,
-   "expanded": 4059,
+   "expanded": 2403,
    "moves": 9,
    "M": 1,
    "W": 0,
@@ -808,16 +808,16 @@
    "greedy_solves": false,
    "G": 1.0,
    "R": 4,
-   "Dmax": 1.454,
-   "Dmean": 1.262
+   "Dmax": 1.44,
+   "Dmean": 1.3
   },
-  "score": 56.8,
+  "score": 56.6,
   "start": {
    "correct": 0,
    "wrong": 0,
-   "min_start_to_slot": 123.0855393618601
+   "min_start_to_slot": 114.88050313260298
   },
-  "spacing": 94.9,
+  "spacing": 142.8,
   "necessity": [],
   "design": {
    "arch": "chain",
@@ -834,7 +834,7 @@
   },
   "planned": "chain",
   "pos": 19,
-  "source": "cand_chain_1_x_20104_0"
+  "source": "cand_chain_1_x_20105_1"
  },
  "level_020": {
   "arch": "nest",
@@ -929,33 +929,33 @@
  },
  "level_022": {
   "arch": "lasso",
-  "tier": 0,
+  "tier": 2,
   "special": "-",
-  "ropes": 3,
+  "ropes": 5,
   "metrics": {
    "solved": true,
-   "expanded": 24,
-   "moves": 6,
+   "expanded": 10,
+   "moves": 10,
    "M": 0,
    "W": 0,
-   "O": 0.25,
+   "O": 0.0,
    "greedy_solves": false,
-   "G": 0.9508196721311475,
+   "G": 1.0,
    "R": 1,
-   "Dmax": 1.014,
-   "Dmean": 1.005
+   "Dmax": 1.274,
+   "Dmean": 1.059
   },
-  "score": 27.5,
+  "score": 27.1,
   "start": {
    "correct": 0,
    "wrong": 0,
-   "min_start_to_slot": 100.20603774224385
+   "min_start_to_slot": 114.65971393649997
   },
-  "spacing": 99.8,
+  "spacing": 91.9,
   "necessity": [],
   "design": {
    "arch": "lasso",
-   "tier": 0,
+   "tier": 2,
    "special": "-",
    "weave": false,
    "bury": false,
@@ -963,12 +963,12 @@
    "pre": false,
    "decoys": 0,
    "any_pair": false,
-   "moves": 6,
+   "moves": 10,
    "variant": 0
   },
   "planned": "lasso",
   "pos": 22,
-  "source": "cand_lasso_0_x_1003_1"
+  "source": "cand_lasso_2_x_1203_2"
  },
  "level_023": {
   "arch": "decoy",
@@ -1344,16 +1344,16 @@
    "greedy_solves": false,
    "G": 1.0,
    "R": 2,
-   "Dmax": 1.523,
-   "Dmean": 1.331
+   "Dmax": 1.544,
+   "Dmean": 1.309
   },
-  "score": 38.8,
+  "score": 39.2,
   "start": {
    "correct": 0,
    "wrong": 0,
-   "min_start_to_slot": 103.56954185473646
+   "min_start_to_slot": 117.25834725084616
   },
-  "spacing": 107.6,
+  "spacing": 171.1,
   "necessity": [],
   "design": {
    "arch": "nest",
@@ -1370,7 +1370,7 @@
   },
   "planned": "nest",
   "pos": 31,
-  "source": "cand_nest_0_x_20003_0"
+  "source": "cand_nest_0_x_20003_2"
  },
  "level_032": {
   "arch": "lasso",
@@ -1612,16 +1612,16 @@
    "greedy_solves": false,
    "G": 1.0,
    "R": 2,
-   "Dmax": 1.544,
-   "Dmean": 1.309
+   "Dmax": 1.523,
+   "Dmean": 1.331
   },
-  "score": 39.2,
+  "score": 38.8,
   "start": {
    "correct": 0,
    "wrong": 0,
-   "min_start_to_slot": 117.25834725084616
+   "min_start_to_slot": 103.56954185473646
   },
-  "spacing": 171.1,
+  "spacing": 107.6,
   "necessity": [],
   "design": {
    "arch": "nest",
@@ -1638,7 +1638,7 @@
   },
   "planned": "nest",
   "pos": 37,
-  "source": "cand_nest_0_x_20003_2"
+  "source": "cand_nest_0_x_20003_0"
  },
  "level_038": {
   "arch": "chain",
@@ -1920,33 +1920,33 @@
  },
  "level_044": {
   "arch": "hook",
-  "tier": 1,
+  "tier": 2,
   "special": "-",
-  "ropes": 3,
+  "ropes": 4,
   "metrics": {
    "solved": true,
-   "expanded": 6,
-   "moves": 6,
+   "expanded": 8,
+   "moves": 8,
    "M": 0,
    "W": 0,
    "O": 0.0,
    "greedy_solves": false,
    "G": 1.0,
    "R": 2,
-   "Dmax": 1.842,
-   "Dmean": 1.401
+   "Dmax": 1.859,
+   "Dmean": 1.319
   },
-  "score": 43.6,
+  "score": 43.9,
   "start": {
    "correct": 0,
    "wrong": 0,
-   "min_start_to_slot": 104.37260176885508
+   "min_start_to_slot": 112.92351393753212
   },
-  "spacing": 121.1,
+  "spacing": 94.3,
   "necessity": [],
   "design": {
    "arch": "hook",
-   "tier": 1,
+   "tier": 2,
    "special": "-",
    "weave": false,
    "bury": false,
@@ -1954,12 +1954,12 @@
    "pre": false,
    "decoys": 0,
    "any_pair": false,
-   "moves": 6,
+   "moves": 8,
    "variant": 0
   },
   "planned": "long_way",
   "pos": 44,
-  "source": "cand_hook_1_x_1103_1"
+  "source": "cand_hook_2_x_1202_1"
  },
  "level_045": {
   "arch": "chain",
@@ -2097,38 +2097,38 @@
  },
  "level_048": {
   "arch": "long_way",
-  "tier": 2,
+  "tier": 0,
   "special": "elastic",
-  "ropes": 4,
+  "ropes": 2,
   "metrics": {
    "solved": true,
-   "expanded": 8,
-   "moves": 8,
+   "expanded": 4,
+   "moves": 4,
    "M": 0,
    "W": 0,
    "O": 0.0,
    "greedy_solves": false,
    "G": 1.0,
-   "R": 2,
-   "Dmax": 1.66,
-   "Dmean": 1.233
+   "R": 1,
+   "Dmax": 2.197,
+   "Dmean": 1.598
   },
-  "score": 40.9,
+  "score": 41.0,
   "start": {
    "correct": 0,
    "wrong": 0,
-   "min_start_to_slot": 111.24320203949542
+   "min_start_to_slot": 104.8099708997193
   },
-  "spacing": 131.1,
+  "spacing": 175.1,
   "necessity": [
    [
-    "elastic rope 3",
+    "elastic rope 1",
     true
    ]
   ],
   "design": {
    "arch": "long_way",
-   "tier": 2,
+   "tier": 0,
    "special": "elastic",
    "weave": false,
    "bury": false,
@@ -2136,12 +2136,12 @@
    "pre": false,
    "decoys": 0,
    "any_pair": false,
-   "moves": 8,
-   "variant": 0
+   "moves": 4,
+   "variant": 1
   },
   "planned": "long_way",
   "pos": 48,
-  "source": "cand_long_way_2_elastic_1202_2"
+  "source": "cand_long_way_0_elastic_1002_1"
  },
  "level_049": {
   "arch": "hook",
@@ -2398,16 +2398,16 @@
    "greedy_solves": false,
    "G": 1.0,
    "R": 1,
-   "Dmax": 2.094,
-   "Dmean": 1.365
+   "Dmax": 2.164,
+   "Dmean": 1.388
   },
-  "score": 39.4,
+  "score": 40.5,
   "start": {
    "correct": 0,
    "wrong": 0,
-   "min_start_to_slot": 108.49092127915587
+   "min_start_to_slot": 103.1221120807754
   },
-  "spacing": 100.6,
+  "spacing": 117.7,
   "necessity": [],
   "design": {
    "arch": "decoy",
@@ -2424,50 +2424,50 @@
   },
   "planned": "decoy",
   "pos": 54,
-  "source": "cand_decoy_2_x_1203_3"
+  "source": "cand_decoy_2_x_1202_3"
  },
  "level_055": {
-  "arch": "hook",
-  "tier": 0,
+  "arch": "post_first",
+  "tier": 1,
   "special": "-",
-  "ropes": 2,
+  "ropes": 3,
   "metrics": {
    "solved": true,
-   "expanded": 4,
-   "moves": 4,
+   "expanded": 6,
+   "moves": 6,
    "M": 0,
    "W": 0,
    "O": 0.0,
    "greedy_solves": false,
    "G": 1.0,
-   "R": 1,
-   "Dmax": 1.933,
-   "Dmean": 1.467
+   "R": 2,
+   "Dmax": 1.627,
+   "Dmean": 1.308
   },
-  "score": 37.0,
+  "score": 40.4,
   "start": {
    "correct": 0,
    "wrong": 0,
-   "min_start_to_slot": 125.81017446931708
+   "min_start_to_slot": 119.75328805506769
   },
-  "spacing": 115.8,
+  "spacing": 94.6,
   "necessity": [],
   "design": {
-   "arch": "hook",
-   "tier": 0,
+   "arch": "post_first",
+   "tier": 1,
    "special": "-",
    "weave": false,
-   "bury": false,
+   "bury": true,
    "squat": false,
    "pre": false,
    "decoys": 0,
    "any_pair": false,
-   "moves": 4,
+   "moves": 6,
    "variant": 0
   },
   "planned": "post_first",
   "pos": 55,
-  "source": "cand_hook_0_x_1002_0"
+  "source": "cand_post_first_1_x_10208_0"
  },
  "level_056": {
   "arch": "chain",
@@ -2532,19 +2532,19 @@
    "greedy_solves": false,
    "G": 1.0,
    "R": 2,
-   "Dmax": 1.948,
-   "Dmean": 1.327
+   "Dmax": 1.94,
+   "Dmean": 1.313
   },
-  "score": 45.2,
+  "score": 45.1,
   "start": {
    "correct": 0,
    "wrong": 0,
-   "min_start_to_slot": 108.06132518158387
+   "min_start_to_slot": 111.93944791716635
   },
-  "spacing": 91.5,
+  "spacing": 101.6,
   "necessity": [
    [
-    "sticky pin 2.1",
+    "sticky pin 1.0",
     false
    ]
   ],
@@ -2559,11 +2559,11 @@
    "decoys": 0,
    "any_pair": false,
    "moves": 8,
-   "variant": 0
+   "variant": 2
   },
   "planned": "nest",
   "pos": 57,
-  "source": "cand_hook_2_sticky_1202_1"
+  "source": "cand_hook_2_sticky_1202_2"
  },
  "level_058": {
   "arch": "chain",
@@ -2810,16 +2810,16 @@
    "greedy_solves": false,
    "G": 1.0,
    "R": 3,
-   "Dmax": 2.374,
-   "Dmean": 1.609
+   "Dmax": 2.373,
+   "Dmean": 1.607
   },
   "score": 66.3,
   "start": {
    "correct": 0,
    "wrong": 0,
-   "min_start_to_slot": 159.41674943367775
+   "min_start_to_slot": 187.82558398684668
   },
-  "spacing": 133.3,
+  "spacing": 103.2,
   "necessity": [],
   "design": {
    "arch": "unwind",
@@ -2836,7 +2836,7 @@
   },
   "planned": "unwind",
   "pos": 63,
-  "source": "cand_unwind_1_x_9605_5"
+  "source": "cand_unwind_1_x_9807_0"
  },
  "level_064": {
   "arch": "nest",
@@ -3074,95 +3074,9 @@
   "source": "cand_lasso_2_x_1203_0"
  },
  "level_069": {
-  "arch": "chain",
+  "arch": "post_first",
   "tier": 0,
   "special": "-",
-  "ropes": 3,
-  "metrics": {
-   "solved": true,
-   "expanded": 8,
-   "moves": 6,
-   "M": 0,
-   "W": 0,
-   "O": 0.0,
-   "greedy_solves": false,
-   "G": 1.0,
-   "R": 3,
-   "Dmax": 2.309,
-   "Dmean": 1.692
-  },
-  "score": 58.6,
-  "start": {
-   "correct": 0,
-   "wrong": 0,
-   "min_start_to_slot": 116.65834732242698
-  },
-  "spacing": 128.0,
-  "necessity": [],
-  "design": {
-   "arch": "chain",
-   "tier": 0,
-   "special": "-",
-   "weave": false,
-   "bury": false,
-   "squat": false,
-   "pre": false,
-   "decoys": 0,
-   "any_pair": false,
-   "moves": 6,
-   "variant": 0
-  },
-  "planned": "post_first",
-  "pos": 69,
-  "source": "cand_chain_0_x_1001_0"
- },
- "level_070": {
-  "arch": "nest",
-  "tier": 2,
-  "special": "-",
-  "ropes": 4,
-  "metrics": {
-   "solved": true,
-   "expanded": 8,
-   "moves": 8,
-   "M": 0,
-   "W": 1,
-   "O": 0.0,
-   "greedy_solves": false,
-   "G": 1.0,
-   "R": 3,
-   "Dmax": 1.547,
-   "Dmean": 1.295
-  },
-  "score": 57.2,
-  "start": {
-   "correct": 0,
-   "wrong": 0,
-   "min_start_to_slot": 142.53410118283975
-  },
-  "spacing": 99.5,
-  "necessity": [],
-  "design": {
-   "arch": "nest",
-   "tier": 2,
-   "special": "-",
-   "weave": false,
-   "bury": false,
-   "squat": false,
-   "pre": false,
-   "decoys": 0,
-   "any_pair": false,
-   "moves": 8,
-   "variant": 1
-  },
-  "planned": "finale",
-  "pos": 70,
-  "source": "cand_nest_2_x_20201_1"
- },
- "level_071": {
-  "arch": "hang",
-  "tier": 0,
-  "special": "weight",
   "ropes": 2,
   "metrics": {
    "solved": true,
@@ -3174,16 +3088,102 @@
    "greedy_solves": false,
    "G": 1.0,
    "R": 1,
-   "Dmax": 3.014,
-   "Dmean": 2.007
+   "Dmax": 3.313,
+   "Dmean": 2.156
   },
-  "score": 53.2,
+  "score": 57.7,
   "start": {
    "correct": 0,
    "wrong": 0,
-   "min_start_to_slot": 151.97269491589597
+   "min_start_to_slot": 215.3630655428177
   },
-  "spacing": 92.2,
+  "spacing": 94.1,
+  "necessity": [],
+  "design": {
+   "arch": "post_first",
+   "tier": 0,
+   "special": "-",
+   "weave": false,
+   "bury": true,
+   "squat": false,
+   "pre": false,
+   "decoys": 0,
+   "any_pair": false,
+   "moves": 4,
+   "variant": 0
+  },
+  "planned": "post_first",
+  "pos": 69,
+  "source": "cand_post_first_0_x_10109_2"
+ },
+ "level_070": {
+  "arch": "finale",
+  "tier": 1,
+  "special": "-",
+  "ropes": 4,
+  "metrics": {
+   "solved": true,
+   "expanded": 452,
+   "moves": 8,
+   "M": 0,
+   "W": 0,
+   "O": 0.2,
+   "greedy_solves": false,
+   "G": 1.0,
+   "R": 4,
+   "Dmax": 1.508,
+   "Dmean": 1.315
+  },
+  "score": 58.6,
+  "start": {
+   "correct": 0,
+   "wrong": 1,
+   "min_start_to_slot": 0.0
+  },
+  "spacing": 96.6,
+  "necessity": [],
+  "design": {
+   "arch": "finale",
+   "tier": 1,
+   "special": "-",
+   "weave": false,
+   "bury": false,
+   "squat": true,
+   "pre": false,
+   "decoys": 0,
+   "any_pair": false,
+   "moves": 8,
+   "variant": 0
+  },
+  "planned": "finale",
+  "pos": 70,
+  "source": "cand_finale_0_x_10101_2"
+ },
+ "level_071": {
+  "arch": "hang",
+  "tier": 0,
+  "special": "weight",
+  "ropes": 2,
+  "metrics": {
+   "solved": true,
+   "expanded": 4,
+   "moves": 4,
+   "M": 0,
+   "W": 1,
+   "O": 0.0,
+   "greedy_solves": false,
+   "G": 1.0,
+   "R": 1,
+   "Dmax": 2.305,
+   "Dmean": 1.653
+  },
+  "score": 52.6,
+  "start": {
+   "correct": 0,
+   "wrong": 0,
+   "min_start_to_slot": 109.1155809222496
+  },
+  "spacing": 120.1,
   "necessity": [
    [
     "weight pin 1.1",
@@ -3205,7 +3205,7 @@
   },
   "planned": "coat",
   "pos": 71,
-  "source": "cand_hang_0_x_30005_2"
+  "source": "cand_hang_0_x_30006_1"
  },
  "level_072": {
   "arch": "chain",
@@ -3404,19 +3404,19 @@
    "greedy_solves": false,
    "G": 1.0,
    "R": 1,
-   "Dmax": 1.569,
-   "Dmean": 1.19
+   "Dmax": 1.491,
+   "Dmean": 1.164
   },
-  "score": 31.5,
+  "score": 30.4,
   "start": {
    "correct": 0,
    "wrong": 0,
-   "min_start_to_slot": 101.11626970967635
+   "min_start_to_slot": 109.64670537686033
   },
-  "spacing": 130.6,
+  "spacing": 115.8,
   "necessity": [
    [
-    "sticky pin 2.1",
+    "sticky pin 2.0",
     false
    ]
   ],
@@ -3431,11 +3431,11 @@
    "decoys": 2,
    "any_pair": false,
    "moves": 6,
-   "variant": 0
+   "variant": 1
   },
   "planned": "decoy",
   "pos": 76,
-  "source": "cand_decoy_2_sticky_1202_2"
+  "source": "cand_decoy_2_sticky_1201_2"
  },
  "level_077": {
   "arch": "hang",
@@ -3682,16 +3682,16 @@
    "greedy_solves": false,
    "G": 1.0,
    "R": 3,
-   "Dmax": 1.587,
-   "Dmean": 1.305
+   "Dmax": 1.547,
+   "Dmean": 1.295
   },
-  "score": 57.8,
+  "score": 57.2,
   "start": {
    "correct": 0,
    "wrong": 0,
-   "min_start_to_slot": 127.59941222435154
+   "min_start_to_slot": 142.53410118283975
   },
-  "spacing": 112.6,
+  "spacing": 99.5,
   "necessity": [],
   "design": {
    "arch": "nest",
@@ -3704,11 +3704,11 @@
    "decoys": 0,
    "any_pair": false,
    "moves": 8,
-   "variant": 0
+   "variant": 1
   },
   "planned": "nest",
   "pos": 82,
-  "source": "cand_nest_2_x_20202_1"
+  "source": "cand_nest_2_x_20201_1"
  },
  "level_083": {
   "arch": "chain",
@@ -3802,8 +3802,8 @@
   "source": "cand_screw_0_x_1001_2"
  },
  "level_085": {
-  "arch": "lasso",
-  "tier": 0,
+  "arch": "post_first",
+  "tier": 1,
   "special": "-",
   "ropes": 3,
   "metrics": {
@@ -3815,24 +3815,24 @@
    "O": 0.0,
    "greedy_solves": false,
    "G": 1.0,
-   "R": 1,
-   "Dmax": 3.072,
-   "Dmean": 1.691
+   "R": 2,
+   "Dmax": 1.732,
+   "Dmean": 1.444
   },
-  "score": 54.1,
+  "score": 42.0,
   "start": {
    "correct": 0,
    "wrong": 0,
-   "min_start_to_slot": 102.80019455234512
+   "min_start_to_slot": 118.87998149394208
   },
-  "spacing": 175.8,
+  "spacing": 93.7,
   "necessity": [],
   "design": {
-   "arch": "lasso",
-   "tier": 0,
+   "arch": "post_first",
+   "tier": 1,
    "special": "-",
    "weave": false,
-   "bury": false,
+   "bury": true,
    "squat": false,
    "pre": false,
    "decoys": 0,
@@ -3842,11 +3842,11 @@
   },
   "planned": "post_first",
   "pos": 85,
-  "source": "cand_lasso_0_x_1001_2"
+  "source": "cand_post_first_1_x_10209_0"
  },
  "level_086": {
-  "arch": "hook",
-  "tier": 2,
+  "arch": "chain",
+  "tier": 1,
   "special": "sticky",
   "ropes": 4,
   "metrics": {
@@ -3858,26 +3858,26 @@
    "O": 0.0,
    "greedy_solves": false,
    "G": 1.0,
-   "R": 2,
-   "Dmax": 1.94,
-   "Dmean": 1.313
+   "R": 4,
+   "Dmax": 1.422,
+   "Dmean": 1.264
   },
-  "score": 45.1,
+  "score": 53.3,
   "start": {
    "correct": 0,
    "wrong": 0,
-   "min_start_to_slot": 111.93944791716635
+   "min_start_to_slot": 100.40881435411929
   },
-  "spacing": 101.6,
+  "spacing": 110.6,
   "necessity": [
    [
-    "sticky pin 1.0",
+    "sticky pin 1.1",
     false
    ]
   ],
   "design": {
-   "arch": "hook",
-   "tier": 2,
+   "arch": "chain",
+   "tier": 1,
    "special": "sticky",
    "weave": false,
    "bury": false,
@@ -3886,107 +3886,16 @@
    "decoys": 0,
    "any_pair": false,
    "moves": 8,
-   "variant": 2
+   "variant": 0
   },
   "planned": "long_way",
   "pos": 86,
-  "source": "cand_hook_2_sticky_1202_2"
+  "source": "cand_chain_1_sticky_20103_1"
  },
  "level_087": {
-  "arch": "lasso",
-  "tier": 0,
+  "arch": "hook",
+  "tier": 2,
   "special": "elastic",
-  "ropes": 3,
-  "metrics": {
-   "solved": true,
-   "expanded": 6,
-   "moves": 6,
-   "M": 0,
-   "W": 0,
-   "O": 0.0,
-   "greedy_solves": false,
-   "G": 0.5081967213114754,
-   "R": 1,
-   "Dmax": 2.607,
-   "Dmean": 1.536
-  },
-  "score": 39.7,
-  "start": {
-   "correct": 0,
-   "wrong": 0,
-   "min_start_to_slot": 122.3863145944023
-  },
-  "spacing": 102.4,
-  "necessity": [
-   [
-    "elastic rope 1",
-    true
-   ]
-  ],
-  "design": {
-   "arch": "lasso",
-   "tier": 0,
-   "special": "elastic",
-   "weave": false,
-   "bury": false,
-   "squat": false,
-   "pre": false,
-   "decoys": 0,
-   "any_pair": false,
-   "moves": 6,
-   "variant": 1
-  },
-  "planned": "chain",
-  "pos": 87,
-  "source": "cand_lasso_0_elastic_5003_1"
- },
- "level_088": {
-  "arch": "swap",
-  "tier": 1,
-  "special": "-",
-  "ropes": 3,
-  "metrics": {
-   "solved": true,
-   "expanded": 6,
-   "moves": 6,
-   "M": 0,
-   "W": 0,
-   "O": 0.0,
-   "greedy_solves": false,
-   "G": 1.0,
-   "R": 1,
-   "Dmax": 1.803,
-   "Dmean": 1.268
-  },
-  "score": 35.0,
-  "start": {
-   "correct": 0,
-   "wrong": 0,
-   "min_start_to_slot": 119.21895822393347
-  },
-  "spacing": 132.7,
-  "necessity": [],
-  "design": {
-   "arch": "swap",
-   "tier": 1,
-   "special": "-",
-   "weave": false,
-   "bury": false,
-   "squat": false,
-   "pre": false,
-   "decoys": 0,
-   "any_pair": false,
-   "moves": 6,
-   "variant": 0
-  },
-  "planned": "swap",
-  "pos": 88,
-  "source": "cand_swap_1_x_9603_1"
- },
- "level_089": {
-  "arch": "nest",
-  "tier": 1,
-  "special": "-",
   "ropes": 4,
   "metrics": {
    "solved": true,
@@ -3997,21 +3906,112 @@
    "O": 0.0,
    "greedy_solves": false,
    "G": 1.0,
-   "R": 3,
-   "Dmax": 1.652,
-   "Dmean": 1.373
+   "R": 2,
+   "Dmax": 2.569,
+   "Dmean": 1.601
   },
-  "score": 48.8,
+  "score": 54.5,
   "start": {
    "correct": 0,
    "wrong": 0,
-   "min_start_to_slot": 123.88228283334145
+   "min_start_to_slot": 126.50774679836805
   },
-  "spacing": 97.1,
+  "spacing": 125.1,
+  "necessity": [
+   [
+    "elastic rope 1",
+    true
+   ]
+  ],
+  "design": {
+   "arch": "hook",
+   "tier": 2,
+   "special": "elastic",
+   "weave": false,
+   "bury": false,
+   "squat": false,
+   "pre": false,
+   "decoys": 0,
+   "any_pair": false,
+   "moves": 8,
+   "variant": 0
+  },
+  "planned": "chain",
+  "pos": 87,
+  "source": "cand_hook_2_elastic_5203_0"
+ },
+ "level_088": {
+  "arch": "swap",
+  "tier": 2,
+  "special": "-",
+  "ropes": 4,
+  "metrics": {
+   "solved": true,
+   "expanded": 3328,
+   "moves": 9,
+   "M": 1,
+   "W": 2,
+   "O": 0.0,
+   "greedy_solves": false,
+   "G": 1.0,
+   "R": 1,
+   "Dmax": 1.405,
+   "Dmean": 1.101
+  },
+  "score": 52.1,
+  "start": {
+   "correct": 0,
+   "wrong": 0,
+   "min_start_to_slot": 115.70004321520368
+  },
+  "spacing": 124.5,
+  "necessity": [],
+  "design": {
+   "arch": "swap",
+   "tier": 2,
+   "special": "-",
+   "weave": false,
+   "bury": false,
+   "squat": false,
+   "pre": false,
+   "decoys": 0,
+   "any_pair": false,
+   "moves": 9,
+   "variant": 0
+  },
+  "planned": "swap",
+  "pos": 88,
+  "source": "cand_swap_2_x_9703_0"
+ },
+ "level_089": {
+  "arch": "nest",
+  "tier": 2,
+  "special": "-",
+  "ropes": 4,
+  "metrics": {
+   "solved": true,
+   "expanded": 8,
+   "moves": 8,
+   "M": 0,
+   "W": 1,
+   "O": 0.0,
+   "greedy_solves": false,
+   "G": 1.0,
+   "R": 3,
+   "Dmax": 1.587,
+   "Dmean": 1.305
+  },
+  "score": 57.8,
+  "start": {
+   "correct": 0,
+   "wrong": 0,
+   "min_start_to_slot": 127.59941222435154
+  },
+  "spacing": 112.6,
   "necessity": [],
   "design": {
    "arch": "nest",
-   "tier": 1,
+   "tier": 2,
    "special": "-",
    "weave": false,
    "bury": false,
@@ -4024,7 +4024,7 @@
   },
   "planned": "finale",
   "pos": 89,
-  "source": "cand_nest_1_x_20104_0"
+  "source": "cand_nest_2_x_20202_1"
  },
  "level_090": {
   "arch": "unwind",
@@ -4084,16 +4084,16 @@
    "greedy_solves": false,
    "G": 1.0,
    "R": 1,
-   "Dmax": 2.698,
-   "Dmean": 1.425
+   "Dmax": 2.756,
+   "Dmean": 1.439
   },
-  "score": 48.5,
+  "score": 49.3,
   "start": {
    "correct": 0,
    "wrong": 0,
-   "min_start_to_slot": 132.67840819063215
+   "min_start_to_slot": 100.4872131168936
   },
-  "spacing": 154.7,
+  "spacing": 96.7,
   "necessity": [
    [
     "weight pin 1.1",
@@ -4115,7 +4115,7 @@
   },
   "planned": "coat",
   "pos": 91,
-  "source": "cand_hang_2_x_9201_2"
+  "source": "cand_hang_2_x_9202_3"
  },
  "level_092": {
   "arch": "float",
@@ -4132,16 +4132,16 @@
    "greedy_solves": false,
    "G": 1.0,
    "R": 1,
-   "Dmax": 3.217,
-   "Dmean": 1.739
+   "Dmax": 3.118,
+   "Dmean": 1.706
   },
-  "score": 56.3,
+  "score": 54.8,
   "start": {
    "correct": 0,
    "wrong": 0,
-   "min_start_to_slot": 113.41397621104733
+   "min_start_to_slot": 112.24495534321348
   },
-  "spacing": 103.0,
+  "spacing": 103.8,
   "necessity": [
    [
     "balloon pin 1.1",
@@ -4163,33 +4163,33 @@
   },
   "planned": "float_order",
   "pos": 92,
-  "source": "cand_float__1_x_5103_1"
+  "source": "cand_float__1_x_5104_2"
  },
  "level_093": {
-  "arch": "long_way",
-  "tier": 0,
+  "arch": "hook",
+  "tier": 1,
   "special": "elastic",
-  "ropes": 2,
+  "ropes": 3,
   "metrics": {
    "solved": true,
-   "expanded": 4,
-   "moves": 4,
+   "expanded": 6,
+   "moves": 6,
    "M": 0,
    "W": 0,
    "O": 0.0,
    "greedy_solves": false,
    "G": 1.0,
-   "R": 1,
-   "Dmax": 2.197,
-   "Dmean": 1.598
+   "R": 2,
+   "Dmax": 2.249,
+   "Dmean": 1.569
   },
-  "score": 41.0,
+  "score": 49.7,
   "start": {
    "correct": 0,
    "wrong": 0,
-   "min_start_to_slot": 104.8099708997193
+   "min_start_to_slot": 121.03834103291409
   },
-  "spacing": 175.1,
+  "spacing": 97.9,
   "necessity": [
    [
     "elastic rope 1",
@@ -4197,8 +4197,8 @@
    ]
   ],
   "design": {
-   "arch": "long_way",
-   "tier": 0,
+   "arch": "hook",
+   "tier": 1,
    "special": "elastic",
    "weave": false,
    "bury": false,
@@ -4206,12 +4206,12 @@
    "pre": false,
    "decoys": 0,
    "any_pair": false,
-   "moves": 4,
-   "variant": 1
+   "moves": 6,
+   "variant": 0
   },
   "planned": "hook",
   "pos": 93,
-  "source": "cand_long_way_0_elastic_1002_1"
+  "source": "cand_hook_1_elastic_1102_2"
  },
  "level_094": {
   "arch": "decoy",
@@ -4228,16 +4228,16 @@
    "greedy_solves": false,
    "G": 1.0,
    "R": 1,
-   "Dmax": 2.164,
-   "Dmean": 1.388
+   "Dmax": 2.094,
+   "Dmean": 1.365
   },
-  "score": 40.5,
+  "score": 39.4,
   "start": {
    "correct": 0,
    "wrong": 0,
-   "min_start_to_slot": 103.1221120807754
+   "min_start_to_slot": 108.49092127915587
   },
-  "spacing": 117.7,
+  "spacing": 100.6,
   "necessity": [],
   "design": {
    "arch": "decoy",
@@ -4254,7 +4254,7 @@
   },
   "planned": "decoy",
   "pos": 94,
-  "source": "cand_decoy_2_x_1202_3"
+  "source": "cand_decoy_2_x_1203_3"
  },
  "level_095": {
   "arch": "finale",
@@ -4300,6 +4300,49 @@
   "source": "cand_finale_1_x_20105_0"
  },
  "level_096": {
+  "arch": "lasso",
+  "tier": 0,
+  "special": "-",
+  "ropes": 3,
+  "metrics": {
+   "solved": true,
+   "expanded": 6,
+   "moves": 6,
+   "M": 0,
+   "W": 0,
+   "O": 0.0,
+   "greedy_solves": false,
+   "G": 1.0,
+   "R": 1,
+   "Dmax": 3.072,
+   "Dmean": 1.691
+  },
+  "score": 54.1,
+  "start": {
+   "correct": 0,
+   "wrong": 0,
+   "min_start_to_slot": 102.80019455234512
+  },
+  "spacing": 175.8,
+  "necessity": [],
+  "design": {
+   "arch": "lasso",
+   "tier": 0,
+   "special": "-",
+   "weave": false,
+   "bury": false,
+   "squat": false,
+   "pre": false,
+   "decoys": 0,
+   "any_pair": false,
+   "moves": 6,
+   "variant": 0
+  },
+  "planned": "finale",
+  "pos": 96,
+  "source": "cand_lasso_0_x_1001_2"
+ },
+ "level_097": {
   "arch": "nest",
   "tier": 1,
   "special": "-",
@@ -4314,16 +4357,16 @@
    "greedy_solves": false,
    "G": 1.0,
    "R": 3,
-   "Dmax": 1.569,
-   "Dmean": 1.298
+   "Dmax": 1.652,
+   "Dmean": 1.373
   },
-  "score": 47.5,
+  "score": 48.8,
   "start": {
    "correct": 0,
    "wrong": 0,
-   "min_start_to_slot": 122.47709990034872
+   "min_start_to_slot": 123.88228283334145
   },
-  "spacing": 139.1,
+  "spacing": 97.1,
   "necessity": [],
   "design": {
    "arch": "nest",
@@ -4339,10 +4382,10 @@
    "variant": 0
   },
   "planned": "finale",
-  "pos": 96,
-  "source": "cand_nest_1_x_20101_2"
+  "pos": 97,
+  "source": "cand_nest_1_x_20104_0"
  },
- "level_097": {
+ "level_098": {
   "arch": "long_way",
   "tier": 2,
   "special": "-",
@@ -4382,10 +4425,10 @@
    "variant": 0
   },
   "planned": "finale",
-  "pos": 97,
+  "pos": 98,
   "source": "cand_long_way_2_x_1203_1"
  },
- "level_098": {
+ "level_099": {
   "arch": "lasso",
   "tier": 2,
   "special": "-",
@@ -4425,51 +4468,8 @@
    "variant": 0
   },
   "planned": "finale",
-  "pos": 98,
-  "source": "cand_lasso_2_x_1202_2"
- },
- "level_099": {
-  "arch": "decoy",
-  "tier": 2,
-  "special": "-",
-  "ropes": 3,
-  "metrics": {
-   "solved": true,
-   "expanded": 6,
-   "moves": 6,
-   "M": 0,
-   "W": 0,
-   "O": 0.0,
-   "greedy_solves": false,
-   "G": 1.0,
-   "R": 2,
-   "Dmax": 1.338,
-   "Dmean": 1.124
-  },
-  "score": 36.1,
-  "start": {
-   "correct": 0,
-   "wrong": 0,
-   "min_start_to_slot": 133.41787736281816
-  },
-  "spacing": 94.7,
-  "necessity": [],
-  "design": {
-   "arch": "decoy",
-   "tier": 2,
-   "special": "-",
-   "weave": false,
-   "bury": false,
-   "squat": false,
-   "pre": false,
-   "decoys": 2,
-   "any_pair": false,
-   "moves": 6,
-   "variant": 0
-  },
-  "planned": "finale",
   "pos": 99,
-  "source": "cand_decoy_2_x_1202_0"
+  "source": "cand_lasso_2_x_1202_2"
  },
  "level_100": {
   "arch": "finale",

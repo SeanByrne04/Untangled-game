@@ -11,5 +11,5 @@ def make(rng, tier, special=None):
     if spec is None:
         return None
     spec["arch"] = ARCH
-    spec["start"] = {"bury": 0}
+    spec["start"] = {"bury": 0, "twist": 2}
     return spec
