@@ -77,7 +77,7 @@ func show_home() -> void:
 
 
 func play(index: int) -> void:
-	if not progress.is_unlocked(index):
+	if index >= Level.level_count() or not progress.is_unlocked(index):
 		return
 	home.visible = false
 	settings.visible = false

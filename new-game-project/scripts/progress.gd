@@ -37,7 +37,9 @@ static func load_from(file_path: String = DEFAULT_PATH) -> Progress:
 	p.sound_on = bool(cfg.get_value("settings", "sound", true))
 	p.haptics_on = bool(cfg.get_value("settings", "haptics", true))
 	p.debug_all_open = bool(cfg.get_value("debug", "all_open", false))
-	p.owned_cosmetics = PackedStringArray(cfg.get_value("cosmetics", "owned", PackedStringArray()))
+	var owned: Variant = cfg.get_value("cosmetics", "owned", PackedStringArray())
+	if owned is PackedStringArray or owned is Array:  # a hand-edited or corrupt value must not crash startup
+		p.owned_cosmetics = PackedStringArray(owned)
 	for kind in Cosmetics.KINDS:
 		if cfg.has_section_key("equipped", kind):
 			p.equipped[kind] = str(cfg.get_value("equipped", kind))
