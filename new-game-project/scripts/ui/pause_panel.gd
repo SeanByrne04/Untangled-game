@@ -7,7 +7,7 @@ signal resume_pressed
 signal restart_pressed
 signal home_pressed
 
-const CARD_SIZE: Vector2 = Vector2(540, 620)
+const CARD_SIZE: Vector2 = Vector2(540, 580)
 const HOW_TO_PLAY: String = "Drag the pins to untangle the ropes.\n\nPut every pin in a slot of its colour, with no ropes crossing, to finish the level.\n\nA rope you drag goes over the ropes it crosses. To free a rope trapped underneath, drag its end back the way it came.\n\nThe timer only decides your stars - take as long as you like."
 
 var _menu: Array[Control] = []
@@ -38,7 +38,7 @@ func _ready() -> void:
 	var text: Label = UiStyle.label(HOW_TO_PLAY, card + Vector2(40, 30), Vector2(CARD_SIZE.x - 80, CARD_SIZE.y - 160), 28)
 	text.position.x = card.x + 40.0
 	_help.append(text)
-	var back: Button = UiStyle.button("Back", Vector2(card.x + (CARD_SIZE.x - 220) * 0.5, card.y + CARD_SIZE.y - 112), Vector2(220, 84), UiStyle.PRIMARY, Color.WHITE)
+	var back: Button = UiStyle.button("Back", Vector2(card.x + (CARD_SIZE.x - 220) * 0.5, card.y + CARD_SIZE.y - 112), Vector2(220, UiStyle.MIN_TAP), UiStyle.PRIMARY, Color.WHITE)
 	back.pressed.connect(_show_help.bind(false))
 	_help.append(back)
 	for c in _menu + _help:

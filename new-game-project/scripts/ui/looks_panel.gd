@@ -10,7 +10,7 @@ signal changed
 ## The player asked to watch a rewarded ad for this look.
 signal ad_requested(cosmetic_id: String)
 
-const ITEM_SIZE: Vector2 = Vector2(150, 96)
+const ITEM_SIZE: Vector2 = Vector2(150, 100)
 const ROW_GAP: float = 190.0
 
 var progress: Progress
@@ -37,7 +37,7 @@ func _ready() -> void:
 			_buttons[it["id"]] = b
 			x += ITEM_SIZE.x + 12.0
 		y += ROW_GAP
-	var done: Button = UiStyle.button("Done", Vector2((size.x - 240) * 0.5, y + 10.0), Vector2(240, 84), UiStyle.PRIMARY, Color.WHITE)
+	var done: Button = UiStyle.button("Done", Vector2((size.x - 240) * 0.5, y + 10.0), Vector2(240, UiStyle.MIN_TAP), UiStyle.PRIMARY, Color.WHITE)
 	done.pressed.connect(close)
 	add_child(done)
 

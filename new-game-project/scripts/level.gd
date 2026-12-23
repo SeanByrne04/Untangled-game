@@ -602,15 +602,15 @@ func _build_hud() -> void:
 	_hud = layer
 	add_child(layer)
 	_timer_label = Label.new()
-	_timer_label.position = Vector2(24, 18)
+	_timer_label.position = Vector2(24, 20)
 	_timer_label.add_theme_font_size_override("font_size", 36)
 	_timer_label.add_theme_color_override("font_color", Color("#333333"))
 	layer.add_child(_timer_label)
 
-	var reset: Button = UiStyle.button("Reset", Vector2(VIEW_SIZE.x - 270, 14), Vector2(140, 62), UiStyle.NEUTRAL, UiStyle.TEXT, 28)
+	var reset: Button = UiStyle.button("Reset", Vector2(VIEW_SIZE.x - 280, 2), Vector2(150, UiStyle.MIN_TAP), UiStyle.NEUTRAL, UiStyle.TEXT, 28)
 	reset.pressed.connect(reset_level)
 	layer.add_child(reset)
-	var pause: Button = UiStyle.button("II", Vector2(VIEW_SIZE.x - 114, 14), Vector2(90, 62), UiStyle.NEUTRAL, UiStyle.TEXT, 30)
+	var pause: Button = UiStyle.button("II", Vector2(VIEW_SIZE.x - 120, 2), Vector2(96, UiStyle.MIN_TAP), UiStyle.NEUTRAL, UiStyle.TEXT, 30)
 	pause.pressed.connect(set_paused.bind(true))
 	layer.add_child(pause)
 

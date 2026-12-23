@@ -8,7 +8,7 @@ signal level_chosen(index: int)
 signal settings_pressed
 signal looks_pressed
 
-const TOP_BAR: float = 130.0
+const TOP_BAR: float = 176.0
 const PLAY_BAR: float = 140.0
 
 var path: LevelPath
@@ -25,13 +25,13 @@ func _ready() -> void:
 	size = view
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var w: float = Level.VIEW_SIZE.x
-	add_child(UiStyle.label("Rope Untangle", Vector2(0, 18), Vector2(w, 64), 50))
-	_stars = UiStyle.label("", Vector2(28, 80), Vector2(300, 40), 28, UiStyle.MUTED, HORIZONTAL_ALIGNMENT_LEFT)
+	add_child(UiStyle.label("Rope Untangle", Vector2(0, 10), Vector2(w, 64), 50))
+	_stars = UiStyle.label("", Vector2(28, 82), Vector2(300, UiStyle.MIN_TAP), 28, UiStyle.MUTED, HORIZONTAL_ALIGNMENT_LEFT)
 	add_child(_stars)
-	var gear: Button = UiStyle.button("Settings", Vector2(w - 190, 76), Vector2(166, 50), UiStyle.NEUTRAL, UiStyle.TEXT, 26)
+	var gear: Button = UiStyle.button("Settings", Vector2(w - 190, 82), Vector2(166, UiStyle.MIN_TAP), UiStyle.NEUTRAL, UiStyle.TEXT, 26)
 	gear.pressed.connect(func() -> void: settings_pressed.emit())
 	add_child(gear)
-	var looks: Button = UiStyle.button("Looks", Vector2(w - 330, 76), Vector2(126, 50), UiStyle.NEUTRAL, UiStyle.TEXT, 26)
+	var looks: Button = UiStyle.button("Looks", Vector2(w - 330, 82), Vector2(126, UiStyle.MIN_TAP), UiStyle.NEUTRAL, UiStyle.TEXT, 26)
 	looks.pressed.connect(func() -> void: looks_pressed.emit())
 	add_child(looks)
 	path = LevelPath.new()

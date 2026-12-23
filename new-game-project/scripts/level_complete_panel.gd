@@ -41,8 +41,8 @@ func _ready() -> void:
 	_replay.pressed.connect(func() -> void: replay_pressed.emit())
 	_next = _button("Next", Vector2(card_pos.x + CARD_SIZE.x - 40.0 - BUTTON_SIZE.x, y), Color("#3e7bfa"), Color.WHITE)
 	_next.pressed.connect(func() -> void: next_pressed.emit())
-	var home: Button = UiStyle.button("Levels", Vector2(card_pos.x + (CARD_SIZE.x - 220.0) * 0.5, card_pos.y + CARD_SIZE.y - 100.0),
-		Vector2(220, 70), CARD_COLOR, UiStyle.MUTED, 30)
+	var home: Button = UiStyle.button("Levels", Vector2(card_pos.x + (CARD_SIZE.x - 220.0) * 0.5, card_pos.y + CARD_SIZE.y - 112.0),
+		Vector2(220, UiStyle.MIN_TAP), CARD_COLOR, UiStyle.MUTED, 30)
 	home.pressed.connect(func() -> void: home_pressed.emit())
 	add_child(home)
 
