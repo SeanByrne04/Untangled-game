@@ -132,9 +132,12 @@ Levels 6-100 must be regenerated after these tasks. `docs/design.md` and the pin
   - Fake store grants Remove Ads at once in debug builds; release builds report the store unavailable until 7.5.
 - [x] 7.2 Pacing config: after a win, every 2-3 wins, min 150 s apart, never on milestone levels (player-promises).
   - `config/ads_config.json`: 3 wins, 150 s (the first one also waits 150 s into the session). Shown when the player leaves the win card, never over it.
-- [ ] 7.3 Install AdMob plugin + Android build template; test ad IDs only.
-- [ ] 7.4 UMP consent on first launch + "Privacy options" in settings.
-- [ ] 7.5 Remove Ads EUR 1.99 via Google Play Billing, with restore.
+- [x] 7.3 (code only) AdMob provider behind AdManager, Google test unit IDs in `config/ads_config.json`, inert without the plugin.
+  - Left for GATE 7 (Sean, see `docs/android-setup.md`): install the plugin + Android build template, verify singleton/method names, test on device.
+- [x] 7.4 (code only) `Consent` (UMP) runs at start; Settings "Privacy options" re-opens the form, disabled when not required/available.
+  - Left for GATE 7: UMP plugin + AdMob consent messages, check on device.
+- [x] 7.5 (code only) `Store` buys/restores `remove_ads` via the Play Billing singleton; release without the plugin grants nothing.
+  - Left for GATE 7: Billing plugin, Play Console product, license-tester purchase and restore on device.
 - [x] 7.6 Banner layout: play area never overlapped.
   - Banner sits in the reserved bottom strip on the play and home screens (fake grey banner for now).
 - [x] 7.7 No rate prompt before level 15.

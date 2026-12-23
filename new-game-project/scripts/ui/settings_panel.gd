@@ -1,7 +1,7 @@
 class_name SettingsPanel
 extends Control
 ## Settings: music, sound and haptics toggles, plus Privacy options and Restore purchase
-## (placeholders until ads and the store are in - Phase 7).
+## (Privacy options is disabled unless the consent form can be re-opened).
 
 signal closed
 ## A toggle changed (Game applies it to sound, music and haptics).
@@ -40,7 +40,13 @@ func _ready() -> void:
 	add_child(_remove_ads)
 	y += 86.0
 	var privacy: Button = UiStyle.button("Privacy options", Vector2(card.x + 50, y), Vector2(CARD_SIZE.x - 100, 70), UiStyle.NEUTRAL, UiStyle.TEXT, 28)
-	privacy.disabled = true  # Phase 7: UMP consent form
+	var ads: Node = get_node_or_null("/root/AdManager")
+	privacy.disabled = true
+	if ads != null:
+		var sync: Callable = func() -> void: privacy.disabled = not ads.consent.privacy_options_required()
+		sync.call()
+		privacy.pressed.connect(ads.show_privacy_options)
+		ads.consent.state_changed.connect(sync)
 	add_child(privacy)
 	y += 86.0
 	_restore = UiStyle.button("Restore purchase", Vector2(card.x + 50, y), Vector2(CARD_SIZE.x - 100, 70), UiStyle.NEUTRAL, UiStyle.TEXT, 28)

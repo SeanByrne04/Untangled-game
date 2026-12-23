@@ -18,7 +18,10 @@ const CONFIG_PATH: String = "res://config/ads_config.json"
 var wins_between: int = 3
 var min_seconds: float = 150.0
 var banner_enabled: bool = true
-var provider: FakeAdProvider
+## FakeAdProvider (debug, no plugin) or AdMobProvider (real, or inert when the plugin is missing).
+var provider: Node
+var consent: Consent
+var admob_units: Dictionary = {}
 
 var _wins: int = 0
 ## Seconds (engine time) of the last interstitial; none yet = start of the session, so the
@@ -33,13 +36,42 @@ var now_override: float = -1.0
 
 func _ready() -> void:
 	_load_config()
-	provider = FakeAdProvider.new()
+	consent = Consent.new()
+	provider = _make_provider(provider_kind(AdMobProvider.plugin_present(), OS.is_debug_build()))
 	add_child(provider)
+	add_child(consent)
+	consent.state_changed.connect(_on_consent_changed)
+	_on_consent_changed()
 	provider.interstitial_closed.connect(func() -> void: interstitial_closed.emit())
 	provider.rewarded_finished.connect(_on_rewarded_finished)
 	var store: Node = get_node_or_null("/root/Store")
 	if store != null:
 		store.ads_removed_changed.connect(func(_r: bool) -> void: _apply_banner())
+
+
+## "admob" when the plugin is there, "fake" in debug builds without it, else "none"
+## (release without the plugin: an inert AdMobProvider, so no ads and no crash).
+static func provider_kind(plugin: bool, debug: bool) -> String:
+	if plugin:
+		return "admob"
+	return "fake" if debug else "none"
+
+
+func _make_provider(kind: String) -> Node:
+	if kind == "fake":
+		return FakeAdProvider.new()
+	var p: AdMobProvider = AdMobProvider.new()
+	p.units = admob_units
+	return p
+
+
+func _on_consent_changed() -> void:
+	if provider is AdMobProvider:
+		(provider as AdMobProvider).set_can_request(consent.can_request_ads)
+
+
+func show_privacy_options() -> void:
+	consent.show_privacy_options()
 
 
 func _load_config() -> void:
@@ -51,6 +83,7 @@ func _load_config() -> void:
 		wins_between = int(cfg.get("wins_between_interstitials", wins_between))
 		min_seconds = float(cfg.get("min_seconds_between_interstitials", min_seconds))
 		banner_enabled = bool(cfg.get("banner_enabled", banner_enabled))
+		admob_units = cfg.get("admob_test_units", {})
 
 
 func ads_removed() -> bool:

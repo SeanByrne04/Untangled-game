@@ -1149,6 +1149,7 @@ func _test_ads() -> void:
 	ads.provider.rewarded_finished.emit(false)
 	_check(granted.size() == 1 and granted[0] == "board_neon", "rewarded ads still work with ads removed; closing early gives nothing")
 	ads.cosmetic_reward_granted.disconnect(on_grant)
+	_test_ads_failsafe(ads, store)
 	store.debug_reset()
 	ads.set_banner_visible(false)
 	ads.now_override = -1.0
@@ -1156,6 +1157,33 @@ func _test_ads() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://smoke_store.cfg"))
 	store.save_path = store.SAVE_PATH
 	store.load_state()
+
+
+func _test_ads_failsafe(ads: Node, store: Node) -> void:
+	_check(ads.provider_kind(true, false) == "admob" and ads.provider_kind(true, true) == "admob", "plugin present: AdMob provider")
+	_check(ads.provider_kind(false, true) == "fake" and ads.provider_kind(false, false) == "none", "no plugin: fake in debug, none in release")
+	_check(not Consent.ads_allowed(false, true, false) and Consent.ads_allowed(false, false, true), "release without UMP never allows ads; debug does")
+	_check(Consent.ads_allowed(true, true, false) and not Consent.ads_allowed(true, false, true), "with UMP its answer decides")
+	var p: AdMobProvider = AdMobProvider.new()
+	root.add_child(p)
+	var closed: Array[bool] = []
+	var rewards: Array[bool] = []
+	p.interstitial_closed.connect(func() -> void: closed.append(true))
+	p.rewarded_finished.connect(func(g: bool) -> void: rewards.append(g))
+	p.set_banner_visible(true)
+	p.show_interstitial()
+	p.show_rewarded()
+	_check(not p.is_banner_visible() and not p.is_live(), "inert provider: no banner, not live")
+	p.free()
+	var cfg: Variant = JSON.parse_string(FileAccess.get_file_as_string(AdManager.CONFIG_PATH))
+	_check(cfg is Dictionary and cfg["wins_between_interstitials"] == ads.wins_between and int(cfg["min_seconds_between_interstitials"]) == int(ads.min_seconds), "pacing comes from ads_config.json")
+	for k in ["banner", "interstitial", "rewarded"]:
+		_check(str(ads.admob_units.get(k, "")).begins_with("ca-app-pub-3940256099942544/"), "%s unit is Google's test ID" % k)
+	_check(store.owns_remove_ads([{"products": ["remove_ads"], "purchase_state": 1}]), "a completed purchase grants Remove Ads")
+	_check(not store.owns_remove_ads([{"products": ["remove_ads"], "purchase_state": 2}, {"products": ["other"], "purchase_state": 1}, {}]), "pending or other products do not")
+	store.debug_reset()
+	store.on_purchases([{"products": ["remove_ads"], "purchase_state": 1, "is_acknowledged": true}])
+	_check(store.ads_removed, "restore from owned purchases sets ads_removed")
 
 
 ## Lowest (largest y) point of `rope` within 40 px of x.
