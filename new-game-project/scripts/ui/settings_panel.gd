@@ -26,7 +26,7 @@ func _ready() -> void:
 	add_child(UiStyle.label("Settings", card + Vector2(0, 30), Vector2(CARD_SIZE.x, 60), 46))
 	var y: float = card.y + 120.0
 	for key in ["music", "sound", "haptics"]:
-		var b: Button = UiStyle.button("", Vector2(card.x + 50, y), Vector2(CARD_SIZE.x - 100, 80), UiStyle.NEUTRAL, UiStyle.TEXT, 32)
+		var b: Button = UiStyle.button("", Vector2(card.x + 50, y), Vector2(CARD_SIZE.x - 100, UiStyle.MIN_TAP), UiStyle.NEUTRAL, UiStyle.TEXT, 32)
 		b.pressed.connect(_toggle.bind(key))
 		add_child(b)
 		_toggles[key] = b

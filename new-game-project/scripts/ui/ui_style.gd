@@ -3,11 +3,13 @@ extends RefCounted
 ## Shared look for menus and panels: flat minimal, rounded, bold colours (design.md).
 
 const TEXT: Color = Color("#222222")
-const MUTED: Color = Color("#777777")
+const MUTED: Color = Color("#5f5f5f")
 const CARD: Color = Color("#ffffff")
 const BOARD: Color = Color("#f6f5f2")
 const PRIMARY: Color = Color("#3e7bfa")
 const NEUTRAL: Color = Color("#e9e6df")
+## Smallest tap target in viewport px: 48 dp on a ~410 dp wide phone (720 px wide view).
+const MIN_TAP: float = 88.0
 const DIM: Color = Color(0.1, 0.1, 0.1, 0.35)
 
 
@@ -20,7 +22,7 @@ static func button(text: String, pos: Vector2, size: Vector2, bg: Color = NEUTRA
 	b.add_theme_font_size_override("font_size", font_size)
 	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		b.add_theme_color_override(state, fg)
-	b.add_theme_color_override("font_disabled_color", fg.lerp(bg, 0.55))
+	b.add_theme_color_override("font_disabled_color", fg.lerp(bg, 0.35))
 	for state in ["normal", "hover", "pressed", "disabled"]:
 		var box: StyleBoxFlat = StyleBoxFlat.new()
 		match state:
