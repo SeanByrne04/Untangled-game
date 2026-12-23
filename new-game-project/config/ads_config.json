@@ -2,5 +2,11 @@
 	"_comment": "Ad pacing (player-promises): an interstitial only after a won level, at most every wins_between_interstitials wins AND min_seconds_between_interstitials apart, never on a milestone level. Tune here.",
 	"wins_between_interstitials": 3,
 	"min_seconds_between_interstitials": 150,
-	"banner_enabled": true
+	"banner_enabled": true,
+	"_comment_units": "GOOGLE'S PUBLISHED TEST AD UNITS ONLY (developers.google.com/admob/android/test-ads). Never put real unit IDs in this file; real ones are swapped in by the release build step in docs/android-setup.md.",
+	"admob_test_units": {
+		"banner": "ca-app-pub-3940256099942544/6300978111",
+		"interstitial": "ca-app-pub-3940256099942544/1033173712",
+		"rewarded": "ca-app-pub-3940256099942544/5224354917"
+	}
 }
