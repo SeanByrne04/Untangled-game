@@ -31,15 +31,15 @@ func _ready() -> void:
 		add_child(b)
 		_toggles[key] = b
 		y += 100.0
-	_remove_ads = UiStyle.button("", Vector2(card.x + 50, y), Vector2(CARD_SIZE.x - 100, 70), UiStyle.NEUTRAL, UiStyle.TEXT, 28)
+	_remove_ads = UiStyle.button("", Vector2(card.x + 50, y), Vector2(CARD_SIZE.x - 100, UiStyle.MIN_TAP), UiStyle.NEUTRAL, UiStyle.TEXT, 28)
 	_remove_ads.pressed.connect(func() -> void:
 		var store: Node = get_node_or_null("/root/Store")
 		if store != null:
 			store.buy_remove_ads()
 		_refresh())
 	add_child(_remove_ads)
-	y += 86.0
-	var privacy: Button = UiStyle.button("Privacy options", Vector2(card.x + 50, y), Vector2(CARD_SIZE.x - 100, 70), UiStyle.NEUTRAL, UiStyle.TEXT, 28)
+	y += 100.0
+	var privacy: Button = UiStyle.button("Privacy options", Vector2(card.x + 50, y), Vector2(CARD_SIZE.x - 100, UiStyle.MIN_TAP), UiStyle.NEUTRAL, UiStyle.TEXT, 28)
 	var ads: Node = get_node_or_null("/root/AdManager")
 	privacy.disabled = true
 	if ads != null:
@@ -48,8 +48,8 @@ func _ready() -> void:
 		privacy.pressed.connect(ads.show_privacy_options)
 		ads.consent.state_changed.connect(sync)
 	add_child(privacy)
-	y += 86.0
-	_restore = UiStyle.button("Restore purchase", Vector2(card.x + 50, y), Vector2(CARD_SIZE.x - 100, 70), UiStyle.NEUTRAL, UiStyle.TEXT, 28)
+	y += 100.0
+	_restore = UiStyle.button("Restore purchase", Vector2(card.x + 50, y), Vector2(CARD_SIZE.x - 100, UiStyle.MIN_TAP), UiStyle.NEUTRAL, UiStyle.TEXT, 28)
 	_restore.pressed.connect(func() -> void:
 		var store: Node = get_node_or_null("/root/Store")
 		if store != null:
